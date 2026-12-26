@@ -1,7 +1,8 @@
 .PHONY: shell release clean
 .PHONY: .check .build
 
-TOOLCHAIN_NAME=emudrop-toolchain
+# Change this name when the Dockerfile changes, or an existing older image is reused
+TOOLCHAIN_NAME=emudrop-toolchain-buster
 DOCKER := $(shell command -v docker 2> /dev/null)
 PODMAN := $(shell command -v podman 2> /dev/null)
 
@@ -39,9 +40,13 @@ shell: .check .build
 #
 # Usage:
 #   make release DEVICE="Powkiddy RGB30" TARGET_OS=ROCKNIX
-#   make release DEVICE="Trimui Smart Pro" TARGET_OS=Knulli
+#   make release DEVICE=Knulli TARGET_OS=Knulli
+#   make release DEVICE="TrimUI NextUI" TARGET_OS=NextUI
 #   make release DEVICE="Trimui Smart Pro" TARGET_OS=Crossmix
 #   make release DEVICE="Trimui Smart Pro" TARGET_OS=StockOS
+#
+# VERSION=v1.2.3 is optional. It is recorded in the app, so it does not update itself on first launch.
+# The folder inside os/$(TARGET_OS)/ is the app folder: the binary, assets and updaters go there.
 release: .check .build
 	@test -n "$(DEVICE)" || { echo "Error: DEVICE is required. Usage: make release DEVICE=... TARGET_OS=..." ; exit 1; }
 	@test -n "$(TARGET_OS)" || { echo "Error: TARGET_OS is required. Usage: make release DEVICE=... TARGET_OS=..." ; exit 1; }
@@ -51,16 +56,16 @@ release: .check .build
 		$(TOOLCHAIN_NAME) \
 		sh -c "cd /root/workspace && \
 			rm -rf dist/* && \
-			python3 -m PyInstaller --onefile --noconsole --name EmuDrop main.py && \
-			mkdir -p dist/.release && \
-			cp -r 'os/$(TARGET_OS)/'* dist/.release/ && \
-			mkdir -p dist/.release/EmuDrop/assets && \
-			mv dist/EmuDrop dist/.release/EmuDrop/EmuDrop && \
-			cp -r assets/* dist/.release/EmuDrop/assets/ && \
-			cp 'device/$(DEVICE)/'* dist/.release/EmuDrop/assets/ && \
-			rm -rf dist/EmuDrop && \
-			mv dist/.release/* dist/ && \
-			rmdir dist/.release"
+			python3 -m PyInstaller --onefile --noconsole --name EmuDrop --distpath build/bin main.py && \
+			mkdir -p dist && \
+			cp -r 'os/$(TARGET_OS)/'* dist/ && \
+			app=\$$(ls -d dist/*/) && \
+			mv build/bin/EmuDrop \"\$$app\" && \
+			tar -c --exclude=assets/romm.json --exclude=assets/language.txt assets | tar -x -C \"\$$app\" && \
+			cp 'device/$(DEVICE)/'* \"\$${app}assets/\" && \
+			{ [ '$(TARGET_OS)' = Knulli ] || cp os/shared/*.sh \"\$$app\"; } && \
+			{ [ -z '$(VERSION)' ] || echo '$(VERSION)' > \"\$${app}version.txt\"; } && \
+			chown -R $$(id -u):$$(id -g) dist build EmuDrop.spec"
 	@echo "Release built in $(REPO_ROOT)/dist/"
 
 clean: .check

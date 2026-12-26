@@ -21,8 +21,9 @@ If you like this project, consider supporting me on Buy Me a Coffee:
     </tr>
   </thead>
   <tbody align="center">
-    <tr><td>TrimUI Smart Pro</td><td><code>Stock</code> <code>Crossmix</code> <code>Knulli</code></td></tr>
-    <tr><td>TrimUI Brick</td><td><code>Stock</code> <code>Crossmix</code> <code>Knulli</code></td></tr>
+    <tr><td>TrimUI Smart Pro</td><td><code>Stock</code> <code>Crossmix</code> <code>Knulli</code> <code>NextUI</code></td></tr>
+    <tr><td>TrimUI Smart Pro S</td><td><code>Stock</code></td></tr>
+    <tr><td>TrimUI Brick</td><td><code>Stock</code> <code>Crossmix</code> <code>Knulli</code> <code>NextUI</code></td></tr>
     <tr><td>RG35XX Original</td><td><code>Knulli</code></td></tr>
     <tr><td>RG35XX 2024</td><td><code>Knulli</code></td></tr>
     <tr><td>RG35XX Plus</td><td><code>Knulli</code></td></tr>
@@ -109,13 +110,38 @@ If you like this project, consider supporting me on Buy Me a Coffee:
 - Fixed query optimization for large datasets
 
 ## Installation
-1. Download the latest release for target OS.
-    - https://github.com/ahmadteeb/EmuDrop/releases
-2. Extract the downloaded file to:
-    - Stock/Crossmix OS -> /mnt/SDCARD/Apps/
-    - Knulli OS -> /userdata/roms/pygame/
-    - ROCKNIX OS -> /storage/roms/ports/
-    Note: Run EmuDropKeyConfig from pygame menu to reconfig the key mapping.
+Download the file for your OS from the [latest release](https://github.com/ahmadteeb/EmuDrop/releases/latest) and extract it to the folder below.
+
+| OS | File | Extract to |
+|---|---|---|
+| Stock OS | `EmuDropStockOS.tar.gz` | `/mnt/SDCARD/Apps/` |
+| CrossMix | `EmuDrop.zip` | `/mnt/SDCARD/Apps/` |
+| NextUI | `EmuDropNextUI.zip` | `/mnt/SDCARD/Tools/tg5040/` |
+| Knulli | `EmuDropKnulli.zip` | `/userdata/roms/pygame/` |
+| ROCKNIX | `EmuDropROCKNIX.zip` | `/storage/roms/ports/` |
+
+On Knulli, run EmuDropKeyConfig from the pygame menu to change the key mapping.
+
+## Language
+EmuDrop uses the language your device is set to. To pick another one, press SELECT on the platforms screen.
+
+Available: Arabic, Chinese (Simplified and Traditional), Czech, Dutch, English, French, German, Greek, Hungarian, Indonesian, Italian, Japanese, Korean, Polish, Portuguese, Portuguese (Brazil), Romanian, Russian, Spanish, Swedish, Turkish, Ukrainian and Vietnamese.
+
+To add or correct a language, edit the files in `assets/lang/`. Each one maps the English text to its translation. After changing Chinese, Japanese or Korean, also run `tools/build_cjk_fonts.py`.
+
+## RomM
+To browse your own [RomM](https://github.com/rommapp/romm) server, create `romm.json` in EmuDrop's `assets` folder:
+
+```json
+{
+    "url": "http://192.168.1.10:8080",
+    "username": "me",
+    "password": "secret"
+}
+```
+
+Then press START on the platforms screen to switch between the catalog and RomM. The password is stored as plain text, so use an account that can only read.
+
 ## Requirements
 
 - Python 3.6+
@@ -129,15 +155,24 @@ If you like this project, consider supporting me on Buy Me a Coffee:
 docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
 
 # Build a release for your device/OS
-make -C tools/toolchain release DEVICE="Powkiddy RGB30" TARGET_OS=ROCKNIX
-make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=Knulli
-make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=Crossmix
 make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=StockOS
+make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=Crossmix
+make -C tools/toolchain release DEVICE="TrimUI NextUI" TARGET_OS=NextUI
+make -C tools/toolchain release DEVICE=Knulli TARGET_OS=Knulli
+make -C tools/toolchain release DEVICE="Powkiddy RGB30" TARGET_OS=ROCKNIX
 
 # See SETUP.md for device installation instructions.
 ```
 
+## Releasing
+
+GitHub Actions builds every OS and publishes them together. Open **Actions > Release > Run workflow** and enter the new version, for example `v2.2.0`. The tag is created with the finished release.
+
+Pushing a `v1.2.3` tag also works, but versions up to v2.1.6 delete the app if they check for updates while a tag has no files yet.
+
 ## Testing
+
+Run the tests with `python -m unittest discover -s tests`.
 
 1. Start the application:
 ```bash
@@ -151,6 +186,9 @@ python main.py
    - Press Y to show on-screen keyboard for search
    - Press X to show the downloads status
    - Press L/R for page navigation
+   - Press SELECT in the games list to choose a source
+   - Press SELECT on the platforms screen to choose a language
+   - Press START to pause or resume the selected download
 
 3. Downloading Games:
    - Browse platforms or search for specific games
