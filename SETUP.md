@@ -12,10 +12,11 @@ docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
 ## Build a Release
 
 ```bash
-make -C tools/toolchain release DEVICE="Powkiddy RGB30" TARGET_OS=ROCKNIX
-make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=Knulli
-make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=Crossmix
 make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=StockOS
+make -C tools/toolchain release DEVICE="Trimui Smart Pro" TARGET_OS=Crossmix
+make -C tools/toolchain release DEVICE="TrimUI NextUI" TARGET_OS=NextUI
+make -C tools/toolchain release DEVICE=Knulli TARGET_OS=Knulli
+make -C tools/toolchain release DEVICE="Powkiddy RGB30" TARGET_OS=ROCKNIX
 ```
 
 This produces `dist/` with the OS-specific layout. For example, ROCKNIX:
@@ -58,6 +59,12 @@ scp -r dist/* root@$device:/userdata/roms/pygame/
 # Restart ES or reboot
 ```
 
+### NextUI
+
+```bash
+scp -r dist/EmuDrop.pak root@$device:/mnt/SDCARD/Tools/tg5040/
+```
+
 ### Crossmix / Stock OS (Trimui Smart Pro)
 
 ```bash
@@ -70,40 +77,10 @@ scp -r dist/* root@$device:/mnt/SDCARD/Apps/EmuDrop/
 ## Directory Structure
 
 ```
-device/                  ← hardware-specific config (one folder per device)
-├── Powkiddy RGB30/
-│   ├── settings.json    ← screen res, key mapping, OS field
-│   └── systems.json     ← system name mappings
-└── Trimui Smart Pro/
-    ├── settings.json
-    └── systems.json
-
-os/                      ← OS-specific files; os/<TARGET_OS>/ is the dist/ root
-├── ROCKNIX/
-│   ├── EmuDrop.sh       ← at dist/ root (ports level)
-│   └── EmuDrop/         ← binary, assets, scripts
-│       ├── db_ota.sh
-│       └── icon.png
-├── Knulli/
-│   └── EmuDrop/
-│       ├── EmuDrop.pygame
-│       ├── EmuDropKeyConfig.pygame
-│       ├── icon.png
-│       └── scripts/
-├── Crossmix/
-│   └── EmuDrop/
-│       ├── launch.sh
-│       ├── app_ota.sh
-│       ├── db_ota.sh
-│       ├── config.json
-│       └── icon.png
-└── StockOS/
-    └── EmuDrop/
-        ├── launch.sh
-        ├── app_ota.sh
-        ├── db_ota.sh
-        ├── config.json
-        └── icon.png
+device/<DEVICE>/         ← settings.json (OS name, key mapping) and systems.json (ROM folder names)
+os/<TARGET_OS>/          ← what ends up in dist/; its only folder is the app folder
+os/shared/               ← app and catalog updaters, copied into every app folder except Knulli's
+assets/                  ← copied into the app folder, then overwritten by device/<DEVICE>/
 ```
 
 ## Files
@@ -111,6 +88,7 @@ os/                      ← OS-specific files; os/<TARGET_OS>/ is the dist/ roo
 | File | Purpose |
 |------|---------|
 | `EmuDrop.sh` | Shell launcher (Wayland, OTA, binary exec) |
+| `app_ota.sh` | App updater via GitHub releases |
 | `db_ota.sh` | Catalog DB updater via GitHub releases |
 | `assets/settings.json` | OS config, screen resolution, key mapping |
 | `EmuDrop` | ARM64 PyInstaller binary |

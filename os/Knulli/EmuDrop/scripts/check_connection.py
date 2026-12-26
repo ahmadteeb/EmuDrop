@@ -20,6 +20,6 @@ def run(infoScreen):
     if connection:
         infoScreen.show_message(message="Internet connection detected.", duration=0.25)
     else:
-        infoScreen.show_message(message="No internet connection. Press B to exit.", wait_for_button=1)
+        infoScreen.show_message(message="No internet connection. Turn on Wi-Fi and try again. Press any button to exit.", wait_for_button="any")
     
     return connection

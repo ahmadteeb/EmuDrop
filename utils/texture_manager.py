@@ -36,8 +36,8 @@ class TextureManager:
         :return: SDL texture or None if loading fails
         """
         # If image_path_or_url is None, use default image
-        if image_path_or_url is None:
-            return self._load_texture_from_path(Config.DEFAULT_IMAGE_PATH, "default_image")
+        if not image_path_or_url:
+            image_path_or_url = Config.DEFAULT_IMAGE_PATH
             
         # Update last used timestamp for cache management
         current_time = sdl2.SDL_GetTicks()

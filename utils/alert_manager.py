@@ -77,6 +77,8 @@ class AlertManager:
         self.showing_alert = True
         self.alert_message = message
         self.alert_additional_info = additional_info
+        if self._app_instance:  # may be called from a background thread
+            self._app_instance.needs_redraw = True
     
     def show_error(self, message: str, details: Optional[str] = None) -> None:
         """Show an error alert with the given message.
