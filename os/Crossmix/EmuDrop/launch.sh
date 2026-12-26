@@ -1,6 +1,6 @@
-#!/bin/bash
-APP_DIR=$(dirname "$0")
-cd $APP_DIR
+#!/bin/sh
+APP_DIR=$(cd "$(dirname "$0")" && pwd)
+cd "$APP_DIR" || exit 1
 
 chmod -R 777 .
 
@@ -17,8 +17,9 @@ else
     exit
 fi
 
-./app_ota.sh
-./db_ota.sh
+export RELEASE_ASSET="EmuDrop.zip"
+sh app_ota.sh
+sh db_ota.sh
 
 echo performance >/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 echo 1608000 >/sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq

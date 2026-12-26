@@ -1,5 +1,6 @@
 __pycache__
 venv
+.venv
 downloads
 Roms
 Imgs
@@ -11,3 +12,7 @@ temp
 build/
 dist/
 *.spec
+*.db
+romm.json
+assets/language.txt
+.env

@@ -1,0 +1,104 @@
+name: Release
+
+# Two ways to release:
+# - Actions > Release > Run workflow, with the new version. Recommended: the tag is only created
+#   together with the finished release.
+# - Push a tag such as v2.2.0. Devices look at tags to find updates, and versions up to v2.1.6
+#   delete the app when a tag has no files yet, so avoid this while people still run those.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New version, for example v2.2.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the version
+        run: |
+          echo "$VERSION" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version must look like v1.2.3"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+
+  build:
+    needs: test
+    name: ${{ matrix.asset }}
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      matrix:
+        # The updater on each device downloads its asset by name: never rename them
+        include:
+          - { os: StockOS, device: Trimui Smart Pro, asset: EmuDropStockOS.tar.gz }
+          - { os: Crossmix, device: Trimui Smart Pro, asset: EmuDrop.zip }
+          - { os: NextUI, device: TrimUI NextUI, asset: EmuDropNextUI.zip }
+          - { os: Knulli, device: Knulli, asset: EmuDropKnulli.zip }
+          - { os: ROCKNIX, device: Powkiddy RGB30, asset: EmuDropROCKNIX.zip }
+    env:
+      ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -C tools/toolchain release DEVICE="${{ matrix.device }}" TARGET_OS="${{ matrix.os }}" VERSION="$VERSION"
+      - name: Check that the binary supports the old glibc on the devices
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install pyinstaller
+          "$RUNNER_TEMP/venv/bin/python" tools/toolchain/check_glibc.py dist/*/EmuDrop 2.29
+      - name: Package
+        working-directory: dist
+        run: |
+          case "$ASSET" in
+            *.zip) zip -qr "../$ASSET" . ;;
+            *) tar -czf "../$ASSET" * ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          | Download | OS | Devices | Extract to |
+          |---|---|---|---|
+          | `EmuDropStockOS.tar.gz` | Stock OS | TrimUI Smart Pro, Smart Pro S, Brick | `/mnt/SDCARD/Apps/` |
+          | `EmuDrop.zip` | CrossMix | TrimUI Smart Pro, Brick | `/mnt/SDCARD/Apps/` |
+          | `EmuDropNextUI.zip` | NextUI | TrimUI Smart Pro, Brick | `/mnt/SDCARD/Tools/tg5040/` |
+          | `EmuDropKnulli.zip` | Knulli | TrimUI Smart Pro, Brick, Anbernic RG35XX family, RG CubeXX | `/userdata/roms/pygame/` |
+          | `EmuDropROCKNIX.zip` | ROCKNIX | Powkiddy RGB30 | `/storage/roms/ports/` |
+          EOF
+          cd assets
+          sha256sum * > SHA256SUMS
+          # Uploads to a draft first, so the release (and a new tag) only appears once complete
+          gh release create "$VERSION" * --title "$VERSION" --target "$GITHUB_SHA" \
+            --notes-file ../notes.md --generate-notes --latest
