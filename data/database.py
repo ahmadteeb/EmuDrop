@@ -1,15 +1,25 @@
 import sqlite3
 import os
 from utils.config import Config
+from utils.i18n import tr
 import logging
 
 logger = logging.getLogger(__name__)
 
 class Database:
+    """The game catalog that ships as an SQLite file"""
+    name = "Catalog"
+    auth = None  # downloads need no login
+
     def __init__(self) -> None:
         """Initialize database connection"""
         try:
-            self.connection = sqlite3.connect(os.path.join(Config.ASSETS_DIR, 'catalog.db'))
+            path = os.path.join(Config.ASSETS_DIR, 'catalog.db')
+            if not os.path.exists(path):
+                # Connecting would create an empty file that the updater mistakes for a catalog
+                logger.error(f"Catalog not found: {path}")
+                path = ':memory:'
+            self.connection = sqlite3.connect(path)
             self.connection.row_factory = sqlite3.Row
             self.cursor = self.connection.cursor()
             self.cursor.execute('PRAGMA journal_mode = OFF')
@@ -47,7 +57,7 @@ class Database:
                             ORDER BY name
                         ;"""
                 
-            platforms = [{'id': "ALL", 'name': "All Platforms", 'image': "all.png"}]
+            platforms = [{'id': "ALL", 'name': tr("All Platforms"), 'image': "all.png"}]
             self.cursor.execute(query)
             platforms += [dict(row) for row in self.cursor.fetchall()]          
             logger.info(f"Retrieved {len(platforms)} platforms")
@@ -71,9 +81,11 @@ class Database:
             if source_id:
                 conditions.append("g.source_id = ?")
                 params.append(source_id)
-            if search_text:
+            if search_text and search_text.strip():
+                # Quote each word so characters like - or ? are not read as search syntax
+                words = ['"' + word.replace('"', '""') + '"' for word in search_text.split()]
                 conditions.append("games_fts MATCH ?")
-                params.append(f"{search_text}*")
+                params.append(f"{' '.join(words)}*")
             
             where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
             
@@ -122,7 +134,7 @@ class Database:
             query = f'SELECT * FROM sources'
             self.cursor.execute(query)
             fetched_sources = [dict(row) for row in self.cursor.fetchall()]
-            sources = [{'id': 0, 'source_name': 'All Sources'}]
+            sources = [{'id': 0, 'source_name': tr('All Sources')}]
             
             if platform_id == 'ALL':
                 return sources + fetched_sources

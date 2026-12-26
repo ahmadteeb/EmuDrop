@@ -3,7 +3,7 @@ import shutil
 from requests import Session
 import threading
 import time
-import json
+from urllib.parse import unquote
 from dataclasses import dataclass, fields
 from utils.config import Config
 from utils.logger import logger
@@ -27,12 +27,12 @@ class DownloadManager:
     # Class variable to track all download managers
     _all_managers = []
     
-    def __init__(self, game: dict):
+    def __init__(self, game: dict, auth: tuple = None):
         """
         Initialize download manager for a specific game
         
-        :param game_name: Name of the game to download
-        :param game_url: URL to request download link
+        :param game: Game to download, as returned by a library
+        :param auth: Optional (username, password) for the server hosting it
         """
         
         game_fields = {f.name for f in fields(GameProp)}
@@ -64,6 +64,7 @@ class DownloadManager:
         # Thread references
         self.download_url = None
         self.session = Session()
+        self.session.auth = auth
         self.download_thread = None
         self.size_check_thread = None
         self.size_check_complete = threading.Event()
@@ -91,20 +92,7 @@ class DownloadManager:
         return self.game_prop.game_url
     
     def get_file_name_from_url(self, text):
-        # Dictionary of URL-encoded characters
-        decode_map = {
-            "%20": " ", "%21": "!", "%22": '"', "%23": "#", "%24": "$", "%25": "%", "%26": "&",
-            "%27": "'", "%28": "(", "%29": ")", "%2A": "*", "%2B": "+", "%2C": ",", "%2D": "-",
-            "%2E": ".", "%2F": "/", "%3A": ":", "%3B": ";", "%3C": "<", "%3D": "=", "%3E": ">",
-            "%3F": "?", "%40": "@", "%5B": "[", "%5C": "\\", "%5D": "]", "%5E": "^", "%5F": "_",
-            "%60": "`", "%7B": "{", "%7C": "|", "%7D": "}", "%7E": "~"
-        }
-        # Replace each encoded character with its actual character
-        for encoded, decoded in decode_map.items():
-            text = text.replace(encoded, decoded)
-        
-        file_name = text.split('/')[-1]
-        return file_name
+        return unquote(text).split('/')[-1]
 
     def start_download(self):
         """

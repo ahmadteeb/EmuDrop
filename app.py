@@ -22,11 +22,14 @@ import sdl2.sdlimage
 
 # Local imports
 from utils.config import Config
+from utils import i18n
+from utils.i18n import tr
 from utils.logger import logger
 from utils.texture_manager import TextureManager
 from utils.download_manager import DownloadManager
 from utils.theme import Theme
 from utils.alert_manager import AlertManager
+from ui.base_view import BaseView
 from ui.loading_screen import LoadingScreen
 from ui.confirmation_dialog import ConfirmationDialog
 from ui.download_view import DownloadView
@@ -36,6 +39,7 @@ from ui.keyboard_view import KeyboardView
 from ui.alert_dialog import AlertDialog
 from ui.sources_view import SourcesView
 from data.database import Database
+from data.romm import RommLibrary
 
 class SDLError(Exception):
     """Custom exception for SDL-related errors."""
@@ -60,7 +64,8 @@ class NavigationState:
     selected_game: int = 0
     keyboard_selected_key: int = 0
     source_page: int = 0
-    selected_source: int = 0
+    selected_source: int = 0  # Focused card in the sources view
+    active_source: int = 0  # ID of the source games are listed from, 0 for all
 
 class GameDownloaderApp:
     """
@@ -85,6 +90,8 @@ class GameDownloaderApp:
         GameDownloaderApp.instance = self
         
         try:
+            i18n.use(i18n.chosen_language() or i18n.system_language())
+
             # Initialize SDL subsystems
             self._initialize_sdl()
 
@@ -94,13 +101,6 @@ class GameDownloaderApp:
 
             # Initialize managers and resources
             self.texture_manager = TextureManager(self.renderer)
-            self.font = self._load_font()
-            self.loading_screen = LoadingScreen(
-                self.renderer, 
-                Config.SCREEN_WIDTH, 
-                Config.SCREEN_HEIGHT,
-            )
-            
             # Initialize views
             self._initialize_views()
             
@@ -118,7 +118,14 @@ class GameDownloaderApp:
             self.needs_redraw: bool = True
             self.last_download_redraw: int = 0
             
-            self.database = Database()
+            # Libraries to browse; START switches between them in the platforms view
+            self.libraries = [Database()]
+            romm = RommLibrary.from_config()
+            if romm:
+                self.libraries.append(romm)
+            self.database = self.libraries[0]
+            self.game_to_download = None
+            self.toast: Tuple[str, int] = ("", 0)  # Message and the tick it disappears at
             
             # Cache for platforms
             self.cached_platforms = None
@@ -129,9 +136,9 @@ class GameDownloaderApp:
             self.alert_manager = AlertManager.get_instance()
             self.alert_manager.set_app(self)
             
-            self.held_joy_buttons = {}
-            self.held_hat_button = sdl2.SDL_HAT_CENTERED
-            self.last_hat_time: int = 0
+            self.held_joy_buttons = {}  # Button -> time of its next repeat
+            self.held_hat = sdl2.SDL_HAT_CENTERED
+            self.next_hat_repeat: float = 0
             
             # Initialize joystick if available
             self._initialize_joystick()
@@ -186,6 +193,9 @@ class GameDownloaderApp:
             if sdl2.SDL_GetCurrentDisplayMode(0, ctypes.byref(display_mode)) != 0:
                 raise SDLError(sdl2.SDL_GetError().decode('utf-8'))
             
+            # Smooth scaling for logos and covers
+            sdl2.SDL_SetHint(sdl2.SDL_HINT_RENDER_SCALE_QUALITY, b"1")
+            
             # Update the configuration with the new screen size
             Config.update_screen_size(display_mode.w, display_mode.h)
             
@@ -234,55 +244,19 @@ class GameDownloaderApp:
             
             return renderer
 
-    def _load_font(self) -> sdl2.sdlttf.TTF_Font:
-        """Load the application font."""
-        font_path = Config.get_font_path()
-        if not font_path:
-            raise RuntimeError("No suitable font found in configuration")
-
-        with self._sdl_error_context("Font loading"):
-            font = sdl2.sdlttf.TTF_OpenFont(font_path.encode('utf-8'), Config.FONT_SIZE)
-            if not font:
-                raise SDLError(sdl2.sdlttf.TTF_GetError().decode('utf-8'))
-            
-            logger.info(f"Loaded font: {font_path}")
-            return font
-
     def _initialize_views(self) -> None:
-        """Initialize or reinitialize all views with current screen dimensions."""
-        # Share the font with all views
-        shared_font = self.font
+        """Create all views. They read the screen dimensions from Config on every render."""
+        self.platforms_view = platformsView(self.renderer)
+        self.games_view = GamesView(self.renderer)
+        self.download_view = DownloadView(self.renderer)
+        self.sources_view = SourcesView(self.renderer)
+        self.keyboard_view = KeyboardView(self.renderer)
+        self.confirmation_dialog = ConfirmationDialog(self.renderer)
+        self.alert_dialog = AlertDialog(self.renderer)
+        self.loading_screen = LoadingScreen(self.renderer)
         
-        self.platforms_view = platformsView(self.renderer, shared_font)
-        self.platforms_view.set_texture_manager(self.texture_manager)
-        
-        self.games_view = GamesView(self.renderer, shared_font)
-        self.games_view.set_texture_manager(self.texture_manager)
-        
-        self.download_view = DownloadView(self.renderer, shared_font)
-        self.download_view.set_texture_manager(self.texture_manager)
-        
-        self.sources_view = SourcesView(self.renderer, shared_font)
-        self.sources_view.set_texture_manager(self.texture_manager)
-        
-        self.keyboard_view = KeyboardView(self.renderer, shared_font)
-        self.keyboard_view.set_texture_manager(self.texture_manager)
-        
-        self.confirmation_dialog = ConfirmationDialog(self.renderer, shared_font)
-        self.confirmation_dialog.set_texture_manager(self.texture_manager)
-        
-        self.alert_dialog = AlertDialog(self.renderer, shared_font)
-        self.alert_dialog.set_texture_manager(self.texture_manager)
-        
-        self.loading_screen = LoadingScreen(
-            self.renderer,
-            Config.SCREEN_WIDTH,
-            Config.SCREEN_HEIGHT,
-            self.font
-        )
-        self.loading_screen.set_texture_manager(self.texture_manager)
-        
-        logger.info("Views initialized with current screen dimensions")
+        for view in (self.platforms_view, self.games_view, self.download_view, self.sources_view):
+            view.set_texture_manager(self.texture_manager)
 
     def _initialize_joystick(self) -> None:
         """Initialize joystick if available."""
@@ -331,10 +305,18 @@ class GameDownloaderApp:
                     # Update downloads
                     self._update_downloads()
                     
-                    # Render only when state has changed
+                    # Redraw once more when the toast expires
+                    if self.toast[0] and sdl2.SDL_GetTicks() >= self.toast[1]:
+                        self.toast = ("", 0)
+                        self.needs_redraw = True
+                    
+                    # Render only when state has changed or something is moving
                     if self.needs_redraw:
-                        self._render()
                         self.needs_redraw = False
+                        BaseView.animating = False
+                        self._render()
+                        if BaseView.animating:
+                            self.needs_redraw = True
                     
                     # Cap frame rate (keeps loop responsive for async state changes)
                     frame_time = sdl2.SDL_GetTicks() - current_time
@@ -371,33 +353,34 @@ class GameDownloaderApp:
                     return False
             elif event.type == sdl2.SDL_JOYBUTTONDOWN:
                 button = event.jbutton.button
-                if not self._handle_controller_button(button):
+                key = self._controller_key(button)
+                if key is not None and not self._handle_input_event(key):
                     return False
-                self.held_joy_buttons[button] = time.time()
+                if key in self.REPEATING_KEYS:
+                    self.held_joy_buttons[button] = time.time() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
             elif event.type == sdl2.SDL_JOYBUTTONUP:
                 button = event.jbutton.button
                 self.held_joy_buttons.pop(button, None)
             elif event.type == sdl2.SDL_JOYHATMOTION:
-                button = event.jhat.value
-                if not self._handle_d_pad_controller_button(button):
+                self.held_hat = event.jhat.value
+                self.next_hat_repeat = time.time() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
+                if self.held_hat in self.HAT_KEYS and not self._handle_input_event(self.HAT_KEYS[self.held_hat]):
                     return False
-                self.held_hat_button = button
-                self.last_hat_time = time.time()
         
         now = time.time()
-        for button, last_time in self.held_joy_buttons.items():
-            if now - last_time >= Config.CONTROLLER_BUTTON_REPEAT_RATE / 1000.0:
-                if not self._handle_controller_button(button):
+        next_repeat = now + Config.CONTROLLER_REPEAT_RATE / 1000.0
+        for button, due in self.held_joy_buttons.items():
+            if now >= due:
+                if not self._handle_input_event(self._controller_key(button)):
                     return False
-                self.held_joy_buttons[button] = now
+                self.held_joy_buttons[button] = next_repeat
                 had_event = True
-                
-        if self.held_hat_button != sdl2.SDL_HAT_CENTERED:
-                if now - self.last_hat_time >= Config.CONTROLLER_BUTTON_REPEAT_RATE / 1000.0:
-                    if not self._handle_d_pad_controller_button(self.held_hat_button):
-                        return False
-                    self.last_hat_time = now
-                    had_event = True
+        
+        if self.held_hat in self.HAT_KEYS and now >= self.next_hat_repeat:
+            if not self._handle_input_event(self.HAT_KEYS[self.held_hat]):
+                return False
+            self.next_hat_repeat = next_repeat
+            had_event = True
         
         if had_event:
             self.needs_redraw = True
@@ -409,8 +392,6 @@ class GameDownloaderApp:
             width = event.window.data1
             height = event.window.data2
             Config.update_screen_size(width, height)
-            # Reinitialize views with new dimensions
-            self._initialize_views()
             logger.info(f"Window resized to: {width}x{height}")
 
     def _update_downloads(self) -> None:
@@ -454,6 +435,7 @@ class GameDownloaderApp:
             # Remove completed downloads
             for game_name in completed_downloads:
                 del self.downloads[game_name]
+                self._show_toast(tr("Finished: {name}", name=game_name))
                 
                 # Update selected download if the completed one was selected
                 if game_name == self.selected_download:
@@ -462,7 +444,8 @@ class GameDownloaderApp:
                         self.selected_download = remaining_downloads[0]
                     else:
                         self.selected_download = None
-                        self.scroll_offset = 0
+            if completed_downloads:
+                self._clamp_download_scroll()
             
             # Periodic redraw for active download progress (every 500ms)
             if active_download_count > 0:
@@ -480,16 +463,8 @@ class GameDownloaderApp:
     def _simulate_loading(self) -> None:
         """Show a loading screen while initializing."""
         try:
-            loading_stages = [
-                ("Initializing SDL", 0.1),
-                ("Loading platforms", 0.3),
-                ("Loading Game Data", 0.5),
-                ("Preparing Textures", 0.8),
-                ("Ready", 1.0)
-            ]
-            
-            for stage, progress in loading_stages:
-                self.loading_screen.render(progress, stage)
+            for progress in (0.1, 0.3, 0.5, 0.8, 1.0):
+                self.loading_screen.render(progress, tr("Loading…"))
                 sdl2.SDL_Delay(Config.LOADING_ANIMATION_SPEED)
                 
         except Exception as e:
@@ -514,40 +489,35 @@ class GameDownloaderApp:
                 self.is_image_loaded = True
                 self.needs_redraw = True
 
-    def _handle_controller_button(self, button):
-        # Map controller buttons to keyboard events
-        button_map = {
-            Config.CONTROLLER_BUTTON_A: sdl2.SDLK_RETURN,
-            Config.CONTROLLER_BUTTON_B: sdl2.SDLK_BACKSPACE,
-            Config.CONTROLLER_BUTTON_X: sdl2.SDLK_d,
+    HAT_KEYS = {
+        sdl2.SDL_HAT_UP: sdl2.SDLK_UP,
+        sdl2.SDL_HAT_DOWN: sdl2.SDLK_DOWN,
+        sdl2.SDL_HAT_LEFT: sdl2.SDLK_LEFT,
+        sdl2.SDL_HAT_RIGHT: sdl2.SDLK_RIGHT
+    }
+    
+    # Holding any other button must not trigger it again
+    REPEATING_KEYS = (*HAT_KEYS.values(), sdl2.SDLK_PAGEUP, sdl2.SDLK_PAGEDOWN)
+
+    def _controller_key(self, button: int) -> Optional[int]:
+        """Get the keyboard key a controller button acts as, or None if it is not mapped"""
+        # On devices with a hat D-pad the UP/DOWN/LEFT/RIGHT settings are hat values that
+        # collide with button numbers, so the buttons come last to win.
+        return {
+            Config.CONTROLLER_BUTTON_UP: sdl2.SDLK_UP,
+            Config.CONTROLLER_BUTTON_DOWN: sdl2.SDLK_DOWN,
+            Config.CONTROLLER_BUTTON_LEFT: sdl2.SDLK_LEFT,
+            Config.CONTROLLER_BUTTON_RIGHT: sdl2.SDLK_RIGHT,
             Config.CONTROLLER_BUTTON_SELECT: sdl2.SDLK_s,
             Config.CONTROLLER_BUTTON_START: sdl2.SDLK_p,
-            Config.CONTROLLER_BUTTON_Y: sdl2.SDLK_SPACE,
             Config.CONTROLLER_BUTTON_L: sdl2.SDLK_PAGEDOWN,
             Config.CONTROLLER_BUTTON_R: sdl2.SDLK_PAGEUP,
-            Config.CONTROLLER_BUTTON_UP: sdl2.SDLK_UP,
-            Config.CONTROLLER_BUTTON_DOWN: sdl2.SDLK_DOWN,
-            Config.CONTROLLER_BUTTON_LEFT: sdl2.SDLK_LEFT,
-            Config.CONTROLLER_BUTTON_RIGHT: sdl2.SDLK_RIGHT
-        }
-        
-        if button in button_map:
-            return self._handle_input_event(button_map[button])
-        return True
+            Config.CONTROLLER_BUTTON_X: sdl2.SDLK_d,
+            Config.CONTROLLER_BUTTON_Y: sdl2.SDLK_SPACE,
+            Config.CONTROLLER_BUTTON_A: sdl2.SDLK_RETURN,
+            Config.CONTROLLER_BUTTON_B: sdl2.SDLK_BACKSPACE
+        }.get(button)
 
-    def _handle_d_pad_controller_button(self, button):
-        # Map controller buttons to keyboard events
-        button_map = {
-            Config.CONTROLLER_BUTTON_UP: sdl2.SDLK_UP,
-            Config.CONTROLLER_BUTTON_DOWN: sdl2.SDLK_DOWN,
-            Config.CONTROLLER_BUTTON_LEFT: sdl2.SDLK_LEFT,
-            Config.CONTROLLER_BUTTON_RIGHT: sdl2.SDLK_RIGHT
-        }
-        
-        if button in button_map:
-            return self._handle_input_event(button_map[button])
-        return True
-    
     def _handle_input_event(self, key: int) -> bool:
         """Handle keyboard and controller input events.
         
@@ -560,13 +530,18 @@ class GameDownloaderApp:
         
         # Handle alert dismissal first
         if self.alert_manager.is_showing():
-            if key in [sdl2.SDLK_RETURN, sdl2.SDLK_BACKSPACE, Config.CONTROLLER_BUTTON_A, Config.CONTROLLER_BUTTON_B]:
+            if key in (sdl2.SDLK_RETURN, sdl2.SDLK_BACKSPACE):
                 self.alert_manager.hide_alert()
             return True
         
         # Handle pause/resume for downloads
         if key == sdl2.SDLK_p and self.view_state.mode == 'download_status':
             self._handle_pause_resume()
+            return True
+        
+        # Handle switching between the catalog and RomM
+        if key == sdl2.SDLK_p and self.view_state.mode == 'platforms' and not self.view_state.showing_confirmation:
+            self._switch_library()
             return True
         
         # Handle other input states
@@ -595,6 +570,7 @@ class GameDownloaderApp:
         current_row, current_pos = self.keyboard_view.get_keyboard_position(self.nav_state.keyboard_selected_key)
         current_row_keys = self.keyboard_view.keyboard_layout[current_row]
         row_length = len(current_row_keys)
+        previous_search = self.search_text
         
         # Handle navigation
         if key == sdl2.SDLK_LEFT:
@@ -643,9 +619,11 @@ class GameDownloaderApp:
             else:
                 self.search_text += selected_key
             
-            # Reset selection to first item when search changes
+        # Reset selection to first item when search changes
+        if self.search_text != previous_search:
             self.nav_state.selected_game = 0
             self.nav_state.game_page = 0
+            self._reset_game_image_state()
         return True
 
     def _handle_normal_input(self, key):
@@ -677,7 +655,18 @@ class GameDownloaderApp:
             return True
             
         if key == sdl2.SDLK_s and self.view_state.mode == 'games':
+            source_ids = [source['id'] for source in self._get_sources()]
+            if self.nav_state.active_source in source_ids:
+                self.nav_state.selected_source = source_ids.index(self.nav_state.active_source)
+                self.nav_state.source_page = self.nav_state.selected_source // Config.CARDS_PER_PAGE
             self._switch_view('sources')
+            return True
+            
+        if key == sdl2.SDLK_s and self.view_state.mode == 'platforms':
+            self._switch_view('languages')
+            codes = [language['id'] for language in self._get_cards()]
+            self.nav_state.selected_source = codes.index(i18n.chosen_language())
+            self.nav_state.source_page = self.nav_state.selected_source // Config.CARDS_PER_PAGE
             return True
             
         # Handle keyboard toggle
@@ -712,7 +701,7 @@ class GameDownloaderApp:
         if self.view_state.mode == 'platforms':
             if self.cached_platforms is None:
                 self.cached_platforms = self.database.get_platforms()
-            total_pages = math.ceil(len(self.cached_platforms) / Config.CARDS_PER_PAGE)
+            total_pages = max(1, math.ceil(len(self.cached_platforms) / Config.CARDS_PER_PAGE))
             new_page = (self.nav_state.platform_page + direction) % total_pages
             self.nav_state.platform_page = new_page
             # Set selection to first item of the new page
@@ -733,13 +722,8 @@ class GameDownloaderApp:
                 self.is_image_loaded = False
                 self.last_selected_game = self.nav_state.selected_game
             
-        elif self.view_state.mode == 'sources':
-            # Get sources from cache
-            platform_id = self._get_current_platform_id()
-            if platform_id not in self.cached_sources:
-                self.cached_sources[platform_id] = self.database.get_sources(platform_id)
-            all_sources = self.cached_sources[platform_id]
-            total_sources = len(all_sources)
+        elif self.view_state.mode in ('sources', 'languages'):
+            total_sources = len(self._get_cards())
             
             if total_sources > 0:
                 total_pages = math.ceil(total_sources / Config.CARDS_PER_PAGE)
@@ -757,6 +741,7 @@ class GameDownloaderApp:
         navigation_handlers = {
             'platforms': self._handle_platforms_navigation,
             'sources': self._handle_sources_navigation,
+            'languages': self._handle_sources_navigation,
             'games': self._handle_games_navigation,
             'download_status': self._handle_download_navigation
         }
@@ -766,24 +751,11 @@ class GameDownloaderApp:
             handler(key)
 
     def _handle_sources_navigation(self, key):
-        """Handle navigation in sources view"""
+        """Handle navigation in the sources and languages views"""
         try:
-            platform_id = self._get_current_platform_id()
-            if platform_id not in self.cached_sources:
-                self.cached_sources[platform_id] = self.database.get_sources(platform_id)
-                
-            total_sources = len(self.cached_sources[platform_id])
-            new_selected = self._handle_grid_navigation(
-                key,
-                total_sources,
-                self.nav_state.selected_source,
-                self.nav_state.source_page,
-                lambda page: setattr(self.nav_state, 'source_page', page)
-            )
-            
-            if new_selected != self.nav_state.selected_source:
-                self.nav_state.selected_source = new_selected
-                self.nav_state.source_page = new_selected // Config.CARDS_PER_PAGE
+            self.nav_state.selected_source = self._handle_grid_navigation(
+                key, len(self._get_cards()), self.nav_state.selected_source)
+            self.nav_state.source_page = self.nav_state.selected_source // Config.CARDS_PER_PAGE
                 
         except Exception as e:
             logger.error(f"Error handling sources navigation: {e}", exc_info=True)
@@ -793,17 +765,9 @@ class GameDownloaderApp:
         if self.cached_platforms is None:
             self.cached_platforms = self.database.get_platforms()
             
-        total_platforms = len(self.cached_platforms)
-        new_selected = self._handle_grid_navigation(
-            key,
-            total_platforms,
-            self.nav_state.selected_platform,
-            self.nav_state.platform_page,
-            lambda page: setattr(self.nav_state, 'platform_page', page)
-        )
-        
-        if new_selected != self.nav_state.selected_platform:
-            self.nav_state.selected_platform = new_selected
+        self.nav_state.selected_platform = self._handle_grid_navigation(
+            key, len(self.cached_platforms), self.nav_state.selected_platform)
+        self.nav_state.platform_page = self.nav_state.selected_platform // Config.CARDS_PER_PAGE
 
     def _handle_download_navigation(self, key):
         """Handle navigation in download status view.
@@ -867,26 +831,9 @@ class GameDownloaderApp:
             new_mode: The view mode to switch to ('platforms', 'games', 'sources', 'download_status')
             reset_state: Whether to reset the view state
         """
-        # Show loading screen only when transitioning from platforms to games
+        # Listing a large platform can take a moment on slow devices
         if self.view_state.mode == 'platforms' and new_mode == 'games':
-            # Start loading animation in a separate thread
-            def animate_loading():
-                while not hasattr(self, '_loading_complete'):
-                    self.loading_screen.render(0.5, "Retreiving Games List...")
-                    sdl2.SDL_RenderPresent(self.renderer)
-                    sdl2.SDL_Delay(Config.LOADING_ANIMATION_SPEED)
-            
-            # Start animation thread
-            animation_thread = threading.Thread(target=animate_loading)
-            animation_thread.daemon = True
-            animation_thread.start()
-            
-            # Signal animation thread to stop after a short delay
-            # This ensures the loading screen is visible even if games load quickly
-            sdl2.SDL_Delay(100)  # Show loading screen for at least 500ms
-            self._loading_complete = True
-            animation_thread.join()
-            delattr(self, '_loading_complete')
+            self.loading_screen.render(0.5, tr("Loading games…"))
         
         self.view_state.previous_mode = self.view_state.mode
         self.view_state.mode = new_mode
@@ -897,9 +844,11 @@ class GameDownloaderApp:
         # Reset state based on new mode
         if new_mode == 'download_status':
             self.selected_download = next(iter(self.downloads)) if self.downloads else None
+            self.scroll_offset = 0
         elif new_mode == 'platforms':
             self.nav_state.selected_source = 0
             self.nav_state.source_page = 0
+            self.nav_state.active_source = 0
             self._reset_game_selection()
 
     def _reset_game_selection(self) -> None:
@@ -934,6 +883,7 @@ class GameDownloaderApp:
 
         ok_handlers = {
             'sources': self._handle_source_selection,
+            'languages': self._handle_language_selection,
             'platforms': self._handle_platform_selection,
             'games': lambda: self._show_confirmation('download'),
             'download_status': lambda: self._switch_view(self.view_state.previous_mode or 'games') if not self.downloads else None
@@ -955,6 +905,7 @@ class GameDownloaderApp:
 
         view_transitions = {
             'sources': 'games',
+            'languages': 'platforms',
             'download_status': self.view_state.previous_mode,
             'games': 'platforms',
             'platforms': None  # Exit application
@@ -1025,10 +976,12 @@ class GameDownloaderApp:
         if active_downloads >= Config.MAX_CONCURRENT_DOWNLOADS:
             # Queue the download
             logger.info(f"Added game to download queue: {game_name}")
+            self._show_toast(tr("Queued: {name}", name=game_name))
         else:
             # Start download immediately
             self.download_manager.start_download()
             logger.info(f"Started download for game: {game_name}")
+            self._show_toast(tr("Downloading: {name}", name=game_name))
 
     def _cancel_selected_download(self) -> None:
         """Cancel the currently selected download"""
@@ -1053,18 +1006,78 @@ class GameDownloaderApp:
             self.selected_download = remaining_downloads[0]
         else:
             self.selected_download = None
-            self.scroll_offset = 0
+        self._clamp_download_scroll()
+
+    def _clamp_download_scroll(self) -> None:
+        """Bring the selected download into view after the list got shorter"""
+        names = list(self.downloads)
+        index = names.index(self.selected_download) if self.selected_download in names else 0
+        last = max(0, len(names) - Config.VISIBLE_DOWNLOADS)
+        self.scroll_offset = min(last, max(index - Config.VISIBLE_DOWNLOADS + 1, min(self.scroll_offset, index)))
+
+    def _show_toast(self, text: str) -> None:
+        """Show a short message for a few seconds without interrupting the user"""
+        self.toast = (text, sdl2.SDL_GetTicks() + 2500)
+        self.needs_redraw = True
+
+    def _switch_library(self) -> None:
+        """Browse the next library, if more than one is set up"""
+        if len(self.libraries) < 2:
+            return
+        self.database = self._other_library()
+        self.loading_screen.render(0.5, tr("Connecting to {name}…", name=tr(self.database.name)))
+        self.cached_platforms = None
+        self.cached_games = {}
+        self.cached_sources = {}
+        self.nav_state = NavigationState()
+
+    def _other_library(self):
+        """The library START switches to, or None"""
+        if len(self.libraries) < 2:
+            return None
+        return self.libraries[(self.libraries.index(self.database) + 1) % len(self.libraries)]
+
+    def _get_sources(self) -> List[Dict[str, Any]]:
+        """Get the sources of the current platform"""
+        platform_id = self._get_current_platform_id()
+        if platform_id not in self.cached_sources:
+            self.cached_sources[platform_id] = self.database.get_sources(platform_id)
+        return self.cached_sources[platform_id]
+
+    def _get_cards(self) -> List[Dict[str, Any]]:
+        """Get what the sources or languages view lists"""
+        if self.view_state.mode == 'languages':
+            return [{'id': '', 'source_name': tr("System language")}] + [
+                {'id': code, 'source_name': name} for code, name in i18n.languages().items()]
+        return self._get_sources()
+
+    def _handle_language_selection(self) -> None:
+        """Switch to the selected language"""
+        i18n.choose(self._get_cards()[self.nav_state.selected_source]['id'])
+        # These hold translated names
+        self.cached_platforms = None
+        self.cached_sources = {}
+        self._switch_view('platforms')
 
     def _handle_source_selection(self):
         """Handle source selection"""
         # Only filter games if user presses enter on a source
         if self.view_state.mode == 'sources':
-            # Clear the games cache for the new source
+            sources = self._get_sources()
+            if not sources:
+                return
+            self.nav_state.active_source = sources[self.nav_state.selected_source]['id']
+            self.nav_state.game_page = 0
+            self.nav_state.selected_game = 0
+            self._reset_game_image_state()
             self.cached_games = {}
             self._switch_view('games')
 
     def _handle_platform_selection(self):
         """Handle platform selection"""
+        if not self.cached_platforms:
+            return
+        
         # Reset search and keyboard state
         self.search_text = ""
         self.view_state.showing_keyboard = False
@@ -1087,7 +1100,7 @@ class GameDownloaderApp:
 
     def _clear_screen(self) -> None:
         """Clear the screen with background color."""
-        sdl2.SDL_SetRenderDrawColor(self.renderer, *Theme.BG_DARK)
+        sdl2.SDL_SetRenderDrawColor(self.renderer, *Theme.BG, 255)
         sdl2.SDL_RenderClear(self.renderer)
 
     def _present_frame(self) -> None:
@@ -1100,7 +1113,8 @@ class GameDownloaderApp:
             'platforms': self._render_platforms_view,
             'games': self._render_games_view,
             'download_status': self._render_download_view,
-            'sources': self._render_sources_view
+            'sources': self._render_sources_view,
+            'languages': self._render_languages_view
         }
         
         render_method = render_methods.get(self.view_state.mode)
@@ -1116,7 +1130,9 @@ class GameDownloaderApp:
             self.nav_state.platform_page,
             self.nav_state.selected_platform,
             self.cached_platforms,
-            len(self.downloads)
+            len(self.downloads),
+            tr(self.database.name) if len(self.libraries) > 1 else "",
+            tr(self._other_library().name) if len(self.libraries) > 1 else ""
         )
 
     def _render_games_view(self) -> None:
@@ -1130,9 +1146,11 @@ class GameDownloaderApp:
             total_games,
             self.nav_state.selected_game,
             self.is_image_loaded,
-            bool(self.search_text),
+            self.search_text,
             games_list,
-            len(self.downloads)
+            len(self.downloads),
+            self._get_current_platform_name(),
+            self.keyboard_view.top() if self.view_state.showing_keyboard else None
         )
         
         # Render keyboard if active
@@ -1149,7 +1167,7 @@ class GameDownloaderApp:
             Tuple containing total games count and list of game dictionaries
         """
         platform_id = self._get_current_platform_id()
-        source_id = self.nav_state.selected_source
+        source_id = self.nav_state.active_source
         
         # Otherwise get all games for the current platform and source
         cache_key = f"{platform_id}_{source_id}_{self.search_text}_{self.nav_state.game_page}"
@@ -1181,18 +1199,29 @@ class GameDownloaderApp:
 
     def _render_sources_view(self) -> None:
         """Render the sources view."""
-        platform_id = self._get_current_platform_id()
-        if platform_id not in self.cached_sources:
-            self.cached_sources[platform_id] = self.database.get_sources(platform_id)
-            
         self.sources_view.render(
             self.nav_state.source_page,
             self.nav_state.selected_source,
-            self.cached_sources[platform_id]
+            self._get_sources(),
+            self.nav_state.active_source,
+            self._get_current_platform_name()
+        )
+
+    def _render_languages_view(self) -> None:
+        """Render the languages view."""
+        self.sources_view.render(
+            self.nav_state.source_page,
+            self.nav_state.selected_source,
+            self._get_cards(),
+            i18n.chosen_language(),
+            title="Language"
         )
 
     def _render_overlays(self) -> None:
-        """Render overlay elements like confirmation dialogs and alerts."""
+        """Render overlay elements like toasts, confirmation dialogs and alerts."""
+        if self.toast[0] and not self.view_state.showing_keyboard:
+            self.platforms_view.render_toast(self.toast[0])
+
         if self.view_state.showing_confirmation:
             self._render_confirmation_dialog()
 
@@ -1206,7 +1235,11 @@ class GameDownloaderApp:
         self.confirmation_dialog.render(
             message=message,
             confirmation_selected=self.view_state.confirmation_selected,
-            button_texts=("Yes", "No"),
+            button_texts={
+                'exit': (tr("Exit"), tr("Stay")),
+                'cancel': (tr("Stop download"), tr("Keep")),
+                'download': (tr("Download"), tr("Cancel"))
+            }[self.view_state.confirmation_type],
             additional_info=additional_info
         )
 
@@ -1217,26 +1250,30 @@ class GameDownloaderApp:
             Tuple containing message string and list of additional info tuples
         """
         if self.view_state.confirmation_type == 'exit':
-            return "Do you want to exit?", []
+            count = len(self.downloads)
+            return tr("Exit EmuDrop?"), [
+                (tr("Unfinished downloads will be lost: {count}", count=count), Theme.WARNING)
+            ] if count else []
         
         if self.view_state.confirmation_type == 'cancel':
-            return "Do you want to cancel downloading?", [(self.game_to_download.get('name', ''), Theme.TEXT_SECONDARY),]
+            return tr("Stop this download?"), [(self.selected_download or "", Theme.TEXT_SECONDARY)]
             
         if self.view_state.confirmation_type == 'download' and self.game_to_download:
             game_size = self.game_to_download.get('size', 0)
             total_space, free_space = DownloadManager.get_disk_space()
             
             # Format the information
-            size_text = f"Game Size: 'Getting Game Size..."
+            size_text = tr("Size: {size}", size=tr("checking…"))
             game_size_color = Theme.INFO
             if game_size == -1:
-                size_text = f"Game Size: Unknown"
+                size_text = tr("Size: {size}", size=tr("unknown"))
                 game_size_color = Theme.WARNING
             elif game_size > 0:
-                size_text = f"Game Size: {DownloadManager.format_size(game_size)}"
+                size_text = tr("Size: {size}", size=DownloadManager.format_size(game_size))
                 game_size_color = Theme.TEXT_SECONDARY
             
-            space_text = f"Free Space: {DownloadManager.format_size(free_space)} / {DownloadManager.format_size(total_space)}"
+            space_text = tr("Free: {free} of {total}", free=DownloadManager.format_size(free_space),
+                            total=DownloadManager.format_size(total_space))
             
             # Determine text color based on available space
             space_color = Theme.TEXT_SECONDARY
@@ -1246,7 +1283,7 @@ class GameDownloaderApp:
                 space_color = Theme.WARNING
                 
             return (
-                "Do you want to download?",
+                tr("Download this game?"),
                 [
                     (self.game_to_download.get('name', ''), Theme.TEXT_SECONDARY),
                     (size_text, game_size_color),
@@ -1262,57 +1299,6 @@ class GameDownloaderApp:
             message=self.alert_manager.get_message(),
             additional_info=self.alert_manager.get_additional_info()
         )
-
-    def _wrap_text(self, text, max_width):
-        """
-        Wrap text to fit within a given width
-        
-        :param text: Text to wrap
-        :param max_width: Maximum width in pixels
-        :return: List of wrapped text lines
-        """
-        words = text.split()
-        lines = []
-        current_line = []
-        current_width = 0
-        space_width = 0
-        
-        # Calculate space width once
-        if words and len(words) > 1:
-            space_text = sdl2.sdlttf.TTF_RenderText_Blended(
-                self.font,
-                " ".encode('utf-8'),
-                sdl2.SDL_Color(255, 255, 255)
-            )
-            space_width = space_text.contents.w
-            sdl2.SDL_FreeSurface(space_text)
-        
-        for word in words:
-            # Measure word width
-            word_surface = sdl2.sdlttf.TTF_RenderText_Blended(
-                self.font,
-                word.encode('utf-8'),
-                sdl2.SDL_Color(255, 255, 255)
-            )
-            word_width = word_surface.contents.w
-            sdl2.SDL_FreeSurface(word_surface)
-            
-            # Check if adding this word exceeds max width
-            if current_line and current_width + space_width + word_width > max_width:
-                lines.append(' '.join(current_line))
-                current_line = [word]
-                current_width = word_width
-            else:
-                if current_line:  # Add space width if not the first word in line
-                    current_width += space_width
-                current_line.append(word)
-                current_width += word_width
-        
-        # Add the last line
-        if current_line:
-            lines.append(' '.join(current_line))
-        
-        return lines
 
     def cleanup(self) -> None:
         """Clean up resources before application exit."""
@@ -1336,8 +1322,7 @@ class GameDownloaderApp:
                 shutil.rmtree(Config.IMAGES_CACHE_DIR)
                 logger.info("Cached imaged cleaned")
             
-            if hasattr(self, 'font'):
-                sdl2.sdlttf.TTF_CloseFont(self.font)
+            BaseView.reset()
                 
             if hasattr(self, 'joystick') and self.joystick:
                 sdl2.SDL_JoystickClose(self.joystick)
@@ -1348,8 +1333,8 @@ class GameDownloaderApp:
             if hasattr(self, 'window'):
                 sdl2.SDL_DestroyWindow(self.window)
 
-            if hasattr(self, 'database'):
-                self.database.close() 
+            for library in getattr(self, 'libraries', []):
+                library.close()
                 
             # Quit SDL subsystems
             sdl2.sdlimage.IMG_Quit()
@@ -1374,6 +1359,12 @@ class GameDownloaderApp:
             
         if 0 <= self.nav_state.selected_platform < len(self.cached_platforms):
             return self.cached_platforms[self.nav_state.selected_platform].get('id', '')
+        return ''
+
+    def _get_current_platform_name(self) -> str:
+        """Get the name of the currently selected platform"""
+        if self.cached_platforms and self.nav_state.selected_platform < len(self.cached_platforms):
+            return self.cached_platforms[self.nav_state.selected_platform].get('name', '')
         return ''
 
     def _navigate_games(self, direction):
@@ -1423,39 +1414,38 @@ class GameDownloaderApp:
         # Check if game is already being downloaded
         if self.game_to_download['name'] in self.downloads:
             self.alert_manager.show_alert(
-                "Download in Progress",
-                [("This game is already being downloaded.", Theme.TEXT_SECONDARY)]
+                tr("Download in Progress"),
+                [(tr("This game is already being downloaded."), Theme.TEXT_SECONDARY)]
             )
             return
         
-        self.download_manager = DownloadManager(
-            game=self.game_to_download
-        )
+        game = self.game_to_download
+        manager = self.download_manager = DownloadManager(game=game, auth=self.database.auth)
         
-        # Start async size check
-        self.download_manager.get_game_size_async()
-        
-        # Show confirmation dialog immediately with "Checking size..."
-        self.game_to_download['size'] = 0
+        # Show confirmation dialog immediately while the size is being checked
+        manager.get_game_size_async()
+        game['size'] = 0
         self._show_confirmation("download")
         
         # Update size in background
         def update_size():
-            if self.download_manager.wait_for_size(timeout=10):  # Wait up to 10 seconds
-                self.game_to_download['size'] = self.download_manager.status["total_size"]
-                total_space, free_space = DownloadManager.get_disk_space()
-                if self.game_to_download['size'] > free_space:
+            if manager.wait_for_size(timeout=10):  # Wait up to 10 seconds
+                game['size'] = manager.status["total_size"] or -1
+                _, free_space = DownloadManager.get_disk_space()
+                still_asking = (self.view_state.showing_confirmation and self.game_to_download is game
+                                and self.view_state.confirmation_type == 'download')
+                if game['size'] > free_space and still_asking:
                     self.view_state.showing_confirmation = False
                     self.alert_manager.show_alert(
-                        "Insufficient Disk Space",
+                        tr("Not Enough Space"),
                         [
-                            (f"Game Size: {DownloadManager.format_size(self.game_to_download['size'])}", Theme.TEXT_SECONDARY),
-                            (f"Free Space: {DownloadManager.format_size(free_space)}", Theme.ERROR),
-                            ("Please free up some disk space and try again.", Theme.TEXT_SECONDARY)
+                            (tr("Size: {size}", size=DownloadManager.format_size(game['size'])), Theme.TEXT_SECONDARY),
+                            (tr("Free: {free}", free=DownloadManager.format_size(free_space)), Theme.ERROR),
+                            (tr("Free up some space and try again."), Theme.TEXT_SECONDARY)
                         ]
                     )
             else:
-                self.game_to_download['size'] = -1
+                game['size'] = -1
                 logger.warning("Failed to get game size or timed out")
             self.needs_redraw = True
         
@@ -1471,7 +1461,8 @@ class GameDownloaderApp:
         """
         self.view_state.showing_confirmation = True
         self.view_state.confirmation_type = confirmation_type
-        self.view_state.confirmation_selected = False
+        # Start on the likely answer, but never on one that loses something
+        self.view_state.confirmation_selected = confirmation_type == 'download'
 
     def _handle_pause_resume(self):
         """Handle pause/resume functionality for downloads"""
@@ -1497,54 +1488,46 @@ class GameDownloaderApp:
                     else:
                         manager.pause()
 
-    def _handle_grid_navigation(self, key, total_items, current_selected, current_page, page_setter=None):
-        """Handle navigation in a grid layout.
+    @staticmethod
+    def _handle_grid_navigation(key: int, total_items: int, selected: int) -> int:
+        """Move the selection in a paged grid. Leaving an edge continues on the adjacent page.
         
         Args:
-            key: SDL key code for the pressed key
-            total_items: Total number of items in the grid
-            current_selected: Currently selected item index
-            current_page: Current page number
-            page_setter: Optional callback to set the page number
+            key: SDL key code of the pressed direction
+            total_items: Total number of items over all pages
+            selected: Currently selected item index
             
         Returns:
             int: New selected item index
         """
-        if total_items == 0:
-            return current_selected
-            
-        current_row = (current_selected % Config.CARDS_PER_PAGE) // Config.CARDS_PER_ROW
-        current_col = (current_selected % Config.CARDS_PER_PAGE) % Config.CARDS_PER_ROW
-        total_pages = math.ceil(total_items / Config.CARDS_PER_PAGE)
+        columns = Config.CARDS_PER_ROW
+        rows = Config.CARDS_PER_PAGE // columns
+        page, position = divmod(selected, Config.CARDS_PER_PAGE)
+        row, column = divmod(position, columns)
         
-        new_index = current_selected
-        
-        if key == sdl2.SDLK_UP and current_row > 0:
-            new_index = (current_page * Config.CARDS_PER_PAGE) + ((current_row - 1) * Config.CARDS_PER_ROW) + current_col
-            
-        elif key == sdl2.SDLK_DOWN and current_row < 2:  # 2 is the last row (0-based)
-            new_index = (current_page * Config.CARDS_PER_PAGE) + ((current_row + 1) * Config.CARDS_PER_ROW) + current_col
-            
+        if key == sdl2.SDLK_UP:
+            row -= 1
+            if row < 0:
+                page, row = page - 1, rows - 1
+        elif key == sdl2.SDLK_DOWN:
+            row += 1
+            if row == rows:
+                page, row = page + 1, 0
         elif key == sdl2.SDLK_LEFT:
-            if current_col > 0:
-                new_index = (current_page * Config.CARDS_PER_PAGE) + (current_row * Config.CARDS_PER_ROW) + (current_col - 1)
-            elif current_page > 0:
-                new_page = current_page - 1
-                new_col = Config.CARDS_PER_ROW - 1  # Rightmost column
-                new_index = (new_page * Config.CARDS_PER_PAGE) + (current_row * Config.CARDS_PER_ROW) + new_col
-                if new_index >= total_items:
-                    new_index = total_items - 1
-                if page_setter:
-                    page_setter(new_page)
-                    
+            column -= 1
+            if column < 0:
+                page, column = page - 1, columns - 1
         elif key == sdl2.SDLK_RIGHT:
-            if current_col < Config.CARDS_PER_ROW - 1:
-                new_index = (current_page * Config.CARDS_PER_PAGE) + (current_row * Config.CARDS_PER_ROW) + (current_col + 1)
-            elif current_page < total_pages - 1:
-                new_page = current_page + 1
-                new_col = 0  # Leftmost column
-                new_index = (new_page * Config.CARDS_PER_PAGE) + (current_row * Config.CARDS_PER_ROW) + new_col
-                if new_index < total_items and page_setter:
-                    page_setter(new_page)
-                    
-        return min(new_index, total_items - 1) if new_index < total_items else current_selected
+            column += 1
+            if column == columns:
+                page, column = page + 1, 0
+        
+        if page < 0 or page * Config.CARDS_PER_PAGE >= total_items:
+            return selected
+        new_selected = page * Config.CARDS_PER_PAGE + row * columns + column
+        if new_selected < total_items:
+            return new_selected
+        # The target cell is empty: use the last item, unless its whole row is empty
+        if key == sdl2.SDLK_DOWN and new_selected - column >= total_items:
+            return selected
+        return total_items - 1

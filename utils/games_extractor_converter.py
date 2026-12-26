@@ -1,5 +1,6 @@
 import os
 import subprocess
+from utils.i18n import tr
 from utils.logger import logger
 from utils.config import Config
 import shutil
@@ -18,12 +19,13 @@ class GamesExtractorConverter:
         self.status = status
         self.cancelled = False
     
-    def _run_command(self, cmd, operation_name=""):
+    def _run_command(self, cmd, operation_name="", **values):
         """Run a command and update progress information.
         
         Args:
             cmd: Command to execute as list of arguments
-            operation_name: Name of the operation for progress tracking
+            operation_name: Name of the operation for progress tracking, translated for display
+            values: What to put in the {placeholders} of operation_name
             
         Returns:
             tuple: (success, error_message)
@@ -34,7 +36,7 @@ class GamesExtractorConverter:
         if self.cancelled:
             raise RuntimeError("Operation cancelled")
             
-        self.status['current_operation'] = operation_name
+        self.status['current_operation'] = tr(operation_name, **values)
         try:
             shell = False
             # if windows remove ./ and set shell to True
@@ -62,7 +64,7 @@ class GamesExtractorConverter:
                 raise RuntimeError("Operation cancelled")
             
             if process.returncode != 0:
-                error_msg = f"{operation_name}: Command failed with return code {process.returncode}"
+                error_msg = f"{operation_name.format(**values)}: Command failed with return code {process.returncode}"
                 if stderr:
                     error_msg += f"\n{stderr}"
                 if stdout:
@@ -140,11 +142,11 @@ class GamesExtractorConverter:
             }
             
             if converter_type in conversion_commands:
-                operation_name = f"Converting to {converter_type.upper()}"
-                logger.info(f"{operation_name}: {input_file}")
+                target = converter_type.upper()
+                logger.info(f"Converting to {target}: {input_file}")
                 success, result = self._run_command(
                     conversion_commands[converter_type],
-                    operation_name
+                    "Converting to {format}", format=target
                 )
                 
                 if not success:
@@ -206,7 +208,7 @@ class GamesExtractorConverter:
             _normal_game_out()
             
         # Final move to ROM path
-        self.status['current_operation'] = "Moving to ROM directory"
+        self.status['current_operation'] = tr("Moving to the ROM folder")
         output_files = os.listdir(output_path)
         if output_files:
             os.makedirs(self.rom_path, exist_ok=True)
@@ -224,7 +226,7 @@ class GamesExtractorConverter:
             subfolder = os.path.join(subfolder, files[0])
                 
         # Check for archive files
-        archive_files = [file for file in os.listdir(subfolder) if any(ext in file.lower() for ext in ['.zip', '.rar', '.7z'])]
+        archive_files = [file for file in sorted(os.listdir(subfolder)) if any(ext in file.lower() for ext in ['.zip', '.rar', '.7z'])]
         if archive_files:
             if not self.isExtractable:
                 return subfolder, archive_files
@@ -234,8 +236,41 @@ class GamesExtractorConverter:
                 os.makedirs(tmp_path, exist_ok=True)
                 self.extractor(os.path.join(subfolder, archive_files[0]), tmp_path)
                 return self.scan_folder(tmp_path)
-        else:
-            return subfolder, os.listdir(subfolder)
+        
+        # Some archives hold the game split into name.001, name.002, ...
+        first_parts = [f for f in os.listdir(subfolder) if f.endswith('.001')]
+        if first_parts and self.isExtractable:
+            joined_path = os.path.join(subfolder, 'joined')
+            os.makedirs(joined_path)
+            self._join_parts(os.path.join(subfolder, first_parts[0]), joined_path)
+            return self.scan_folder(joined_path)
+        
+        return subfolder, os.listdir(subfolder)
+    
+    def _join_parts(self, first_part, extract_to):
+        """Rebuild the file that was split into numbered parts starting at first_part."""
+        with open(first_part, 'rb') as f:
+            is_rar = f.read(4) == b'Rar!'
+        # Without -tsplit 7z would also unpack the joined file, for example a disc image
+        cmd = ["./7z", "x", first_part, f"-o{extract_to}"] + ([] if is_rar else ["-tsplit"])
+        success, result = self._run_command(cmd, "Joining parts")
+        if not success:
+            raise RuntimeError(f"Failed to join {first_part}\n{result}")
+        
+        # Free the space before the game is converted or moved
+        prefix = os.path.basename(first_part)[:-3]
+        for name in os.listdir(os.path.dirname(first_part)):
+            if name.startswith(prefix) and name[len(prefix):].isdigit():
+                os.remove(os.path.join(os.path.dirname(first_part), name))
+        
+        for name in os.listdir(extract_to):
+            path = os.path.join(extract_to, name)
+            if os.path.isfile(path) and not os.path.splitext(name)[1]:
+                with open(path, 'rb') as f:
+                    f.seek(0x8001)
+                    is_iso = f.read(5) == b'CD001'
+                if is_iso:
+                    os.rename(path, f"{path}.iso")
     
     def extractor(self, file, extract_to):
         """Extract an archive file to the specified directory.
@@ -256,7 +291,6 @@ class GamesExtractorConverter:
         if not os.path.exists(extract_to):
             os.makedirs(extract_to)
             
-        self.status['current_operation'] = "Extracting archive"
         logger.info(f"Extracting {file}...")
         
         success, result = self._run_command(

@@ -49,31 +49,34 @@ def download_latest_release(version):
         print(f"Error downloading release: {e}")
         return False
 
-def clean_local_files():
-    current_dir = Path('.')
-    for item in current_dir.iterdir():
-        if item.name not in ['latest_release.zip']:
-            if item.is_file():
-                item.unlink()
-            elif item.is_dir():
-                shutil.rmtree(item)
-
-def extract_new_version():
+def install_new_version():
+    """Replace the app with the downloaded release. Nothing is deleted unless it is complete."""
+    temp_dir = Path("temp_extract")
     try:
-        temp_dir = 'temp_extract'
+        shutil.rmtree(temp_dir, ignore_errors=True)
         with zipfile.ZipFile("latest_release.zip", 'r') as zip_ref:
             zip_ref.extractall(temp_dir)
-        
-        # Move files from temp_extract to current directory
-        temp_dir = Path("temp_extract")
-        for item in temp_dir.glob("*/*"):
+        new_app = next(temp_dir.glob("*/EmuDrop")).parent
+    except (OSError, zipfile.BadZipFile, StopIteration) as e:
+        print(f"Error extracting files: {e!r}")
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        return False
+    finally:
+        Path("latest_release.zip").unlink()
+    
+    # Keep the downloaded catalog, its version, and the user's RomM login and language
+    for kept in (Path("assets/catalog.db"), Path("assets/romm.json"), Path("assets/language.txt")):
+        if kept.exists():
+            shutil.move(str(kept), str(new_app / "assets"))
+    for item in Path('.').iterdir():
+        if item.name in (temp_dir.name, VERSION_FILE):
+            continue
+        shutil.rmtree(item) if item.is_dir() else item.unlink()
+    for item in new_app.iterdir():
+        if item.name != VERSION_FILE:
             shutil.move(str(item), item.name)
-        
-        # Clean up
-        shutil.rmtree("temp_extract")
-        os.remove("latest_release.zip")
-    except Exception as e:
-        print(f"Error extracting files: {e}")
+    shutil.rmtree(temp_dir)
+    return True
 
 def update_version_file(version):
     # Ensure the file exists and has at least 2 lines
@@ -105,9 +108,7 @@ def run(infoScreen):
         infoScreen.show_message(f"New update available: {latest_version}", 0.5)
         infoScreen.show_message("Please wait, this may take a few moments...")
         
-        if download_latest_release(latest_version):
-            clean_local_files()
-            extract_new_version()
+        if download_latest_release(latest_version) and install_new_version():
             update_version_file(latest_version)
             infoScreen.show_message("EmuDrop update complete.", 0.25)
         else:

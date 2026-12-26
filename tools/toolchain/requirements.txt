@@ -1,10 +1,7 @@
-certifi
-charset-normalizer
-idna
 pillow
 PySDL2
 requests
 urllib3
-patool
-py7zr
 pyinstaller
+arabic-reshaper
+python-bidi
