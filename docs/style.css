@@ -1,0 +1,176 @@
+@font-face { font-family: Rubik; src: url(fonts/rubik.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url(fonts/chakra-petch.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+
+/* The app's own colours, see utils/theme.py. --light is the ring around the TrimUI's sticks. */
+:root {
+  --bg: #0f0f23; --card: #1e1c35; --raised: #2a2748; --selected: #382c68; --ring: #a78bfa; --violet: #7c3aed;
+  --text: #f1f5f9; --soft: #b3bed0; --line: #35325a; --light: #b5f0ea;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.6 Rubik, system-ui, sans-serif; }
+main { overflow-x: clip; }
+[hidden] { display: none !important; }
+.wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skip { position: absolute; left: 1rem; top: -4rem; z-index: 2; padding: .6rem 1rem; background: var(--light); color: var(--bg); border-radius: .5rem; }
+.skip:focus { top: 1rem; }
+a { color: var(--light); text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--light); outline-offset: 3px; border-radius: .4rem; }
+h1, h2 { font-family: "Chakra Petch", Rubik, sans-serif; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; margin: 0; }
+h2 { font-size: clamp(1.9rem, 4.4vw, 3rem); }
+h3 { margin: 0; font-size: 1.35rem; font-weight: 600; line-height: 1.2; }
+p { margin: .75rem 0 0; text-wrap: pretty; }
+code { font: .92em ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+section { padding-top: clamp(4.5rem, 10vw, 8rem); }
+.lead { max-width: 38rem; color: var(--soft); font-size: 1.15rem; }
+
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .6rem 1.5rem;
+  border-radius: 99rem; background: var(--light); color: var(--bg); font-weight: 600; text-decoration: none; transition: background .15s; }
+.button:hover { background: #fff; }
+kbd { display: inline-block; min-width: 1.75em; padding: 0 .6em; border-radius: 99rem; background: var(--violet); color: #fff;
+  font: 600 .82em/1.75 Rubik, system-ui, sans-serif; text-align: center; white-space: nowrap; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 2rem; padding-block: 1rem; }
+.brand { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; color: var(--text); font: 700 1.4rem "Chakra Petch", Rubik, sans-serif; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+
+.hero { position: relative; padding-top: clamp(1.5rem, 4vw, 2.75rem); }
+.intro { position: relative; z-index: 1; display: grid; grid-template-columns: 1.55fr 1fr; gap: 1.5rem 3.5rem; align-items: end; }
+h1 { font-size: clamp(2.3rem, 5.4vw, 4rem); line-height: 1; }
+.intro p { margin: 0; color: var(--soft); font-size: 1.12rem; }
+.intro .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin-top: 1.1rem; font-size: 1.0625rem; }
+.quiet { display: inline-flex; align-items: center; min-height: 2.75rem; }
+figure { margin: clamp(1.75rem, 4vw, 2.75rem) 0 0; }
+.device { position: relative; max-width: 62rem; margin-inline: auto; }
+/* Light behind the device, so its dark body stands out from the page */
+.device::before { content: ""; position: absolute; inset: -22% -30%; z-index: -1; background: radial-gradient(closest-side, #5b45b8, #2b2263 48%, transparent); }
+.device img { display: block; width: 100%; height: auto; }
+.device i { position: absolute; width: 5%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; cursor: pointer; transition: box-shadow .15s; }
+.device i:hover { box-shadow: 0 0 0 3px var(--light); }
+.device i:active { background: #b5f0ea66; }
+/* Keeps the light behind the device from tinting what is below it */
+.screens, figcaption, .stats { position: relative; }
+.glass, .stick { position: absolute; pointer-events: none; }
+.glass { left: 19.1%; top: 9.1%; width: 61.8%; height: 80.5%; background: #000; opacity: 0; }
+.stick { left: 10.6%; top: 64.6%; width: 9.4%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 26px 7px #7fe9df, inset 0 0 12px #7fe9df; opacity: .3; }
+.stick.right { left: 88.6%; }
+.screens { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.5rem; }
+.screens button { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.9rem; padding: .4rem 1.1rem .4rem .7rem; border: 2px solid transparent; border-radius: .7rem;
+  background: var(--card); color: var(--text); font: inherit; cursor: pointer; transition: background .15s; }
+.screens button:hover { background: var(--raised); }
+.screens [aria-pressed=true] { background: var(--selected); border-color: var(--ring); }
+figcaption { min-height: 1.6em; margin: 1rem auto 0; color: var(--soft); text-align: center; text-wrap: balance; }
+
+.stats { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 1.75rem 2rem; margin: clamp(2.5rem, 6vw, 4rem) 0 0; }
+.stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.stats dt { color: var(--soft); }
+.stats dd { margin: 0; font: 700 clamp(2rem, 4vw, 2.9rem)/1.15 "Chakra Petch", Rubik, sans-serif; font-variant-numeric: tabular-nums; }
+
+.consoles ul { display: grid; grid-template-columns: repeat(6, 1fr); gap: .75rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
+.consoles li { display: grid; place-items: center; height: clamp(4.75rem, 10vw, 7rem); padding: .9rem; border: 2px solid transparent; border-radius: .7rem; background: var(--card); }
+.consoles li:first-child { background: var(--selected); border-color: var(--ring); }
+.consoles img { display: block; width: auto; height: auto; max-width: min(100%, 8.5rem); max-height: clamp(2.6rem, 5vw, 3.6rem); }
+
+.panel { display: grid; grid-template-columns: 18rem 1fr; margin-top: 2.25rem; border-radius: 1.25rem; background: #16152e; overflow: hidden; }
+.devices { padding: 1.25rem; border-right: 1px solid var(--line); }
+fieldset { display: grid; gap: .5rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.devices label { position: relative; }
+.devices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.devices span { display: flex; align-items: center; min-height: 3.1rem; padding: .5rem 1rem; border: 2px solid transparent; border-radius: .7rem; background: var(--card); color: var(--soft); transition: background .15s; }
+.devices input:hover + span { background: var(--raised); }
+.devices input:checked + span { background: var(--selected); border-color: var(--ring); color: var(--text); font-weight: 500; }
+.devices input:focus-visible + span { outline: 3px solid var(--light); outline-offset: 2px; }
+.systems { padding: 1.25rem 1.75rem; min-height: 24rem; }
+.devices[hidden] ~ .systems { grid-column: 1 / -1; }
+.count { margin: 0; padding: .75rem 0; color: var(--soft); }
+article { display: grid; grid-template-columns: 1fr auto; gap: .9rem 1.5rem; align-items: center; padding: 1.35rem 0; border-top: 1px solid var(--line); }
+article p { margin-top: .2rem; color: var(--soft); }
+article dl, article .note { grid-column: 1 / -1; margin: 0; }
+article dl { display: flex; flex-wrap: wrap; gap: .3rem 2rem; }
+article dl div { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
+article dt { color: var(--soft); }
+article dd { margin: 0; }
+article .note { font-size: .95rem; }
+.after { grid-column: 1 / -1; margin: 0; padding: 1rem 1.75rem; background: var(--card); color: var(--soft); }
+
+.places { display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.25rem; margin-top: 2.25rem; }
+.places > div { padding: clamp(1.5rem, 3.5vw, 2.5rem); border-radius: 1.25rem; background: var(--card); }
+.places .port { background: var(--selected); }
+.places p { max-width: 58ch; }
+.places h3 { font-size: 1.6rem; }
+.places img { display: block; width: 5rem; height: 5rem; margin-bottom: 1.25rem; }
+.romm { display: flex; flex-direction: column; justify-content: flex-end; }
+.languages { display: grid; grid-template-columns: 1fr 1.9fr; gap: 1.25rem 3.5rem; margin-top: clamp(2.5rem, 6vw, 4rem); }
+.languages p { color: var(--soft); }
+.languages .names { display: flex; flex-wrap: wrap; gap: .35rem 1.4rem; margin: 0; color: var(--text); font-size: 1.2rem; }
+
+.questions { display: grid; grid-template-columns: 1fr 1.9fr; gap: 1.5rem 3.5rem; }
+details { border-bottom: 1px solid var(--line); }
+summary { padding: 1.1rem 0; font-size: 1.12rem; font-weight: 500; cursor: pointer; }
+details:first-child summary { padding-top: .5rem; }
+summary::marker { color: var(--ring); }
+summary:hover { color: var(--light); }
+details p { margin: 0 0 1.25rem; max-width: 62ch; color: var(--soft); }
+
+.support { position: fixed; right: max(1.25rem, env(safe-area-inset-right)); bottom: max(1.25rem, env(safe-area-inset-bottom)); z-index: 1; display: flex; align-items: center; gap: .6rem;
+  min-height: 3.25rem; padding: 0 1.25rem 0 1rem; border-radius: 99rem; background: #ffdd00; color: var(--bg); font-weight: 600; text-decoration: none;
+  box-shadow: 0 6px 20px #0008; transition: translate .15s, background .15s; }
+.support:hover { background: #ffe95c; translate: 0 -3px; }
+
+footer { margin-top: clamp(4.5rem, 10vw, 8rem); padding-block: 2.25rem 5.5rem; border-top: 1px solid var(--line); color: var(--soft); } /* room for the floating button */
+footer p:first-child { margin-top: 0; }
+
+@media (max-width: 52rem) {
+  .intro, .panel, .places, .languages, .questions { grid-template-columns: 1fr; }
+  .devices { border-right: 0; border-bottom: 1px solid var(--line); }
+  .systems { min-height: 0; }
+  .consoles ul { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 34rem) {
+  nav { gap: 0 .95rem; font-size: .95rem; }
+  .device { margin-inline: -.75rem; }
+  .device i { display: none; } /* too small to tap, the buttons below do the same */
+  .screens button { flex: 1 1 40%; }
+  figcaption { min-height: 4.8em; }
+  .systems, .after { padding-inline: 1.25rem; }
+  article { grid-template-columns: 1fr; }
+  .consoles li { padding: .6rem; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats div:first-child { grid-column: 1 / -1; }
+  .stats div:first-child dd { font-size: 3.2rem; }
+  .support { width: 3.25rem; padding: 0; justify-content: center; }
+  .support > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Opening: the text and the device slide in, then the screen and the stick lights switch on */
+  .intro > *, .screens, figcaption { animation: rise .6s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
+  figure { animation: rise .8s .15s cubic-bezier(.2, .8, .3, 1) backwards; }
+  .glass { animation: switch-on .5s .8s ease-out backwards; }
+  .stick { animation: glow 4s .9s ease-in-out infinite; }
+  .device { animation: hover 7s 1s ease-in-out infinite; }
+  .device:hover { animation-play-state: paused; }
+  .support svg { animation: tip 6s 3s ease-in-out infinite; }
+
+  .consoles li { transition: translate .2s, background .2s; }
+  .consoles li:hover { translate: 0 -4px; background: var(--raised); }
+  .systems article { animation: rise .35s ease-out; }
+  details[open] p { animation: rise .25s ease-out; }
+
+  /* Sections slide in while scrolling. Browsers without this feature show them straight away. */
+  @supports (animation-timeline: view()) {
+    section > h2, .lead, .panel, .places > div, .languages, .questions > div, .consoles li {
+      animation: rise ease-out backwards; animation-timeline: view(); animation-range: entry 0% entry min(100%, 14rem); }
+    .consoles li:nth-child(3n + 2) { animation-range: entry 15% entry 130%; }
+    .consoles li:nth-child(3n) { animation-range: entry 30% entry 160%; }
+  }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(1.75rem); } }
+@keyframes switch-on { from { opacity: 1; } }
+@keyframes glow { 50% { opacity: .85; } }
+@keyframes hover { 50% { transform: translateY(-8px); } }
+@keyframes tip { 0%, 88%, 100% { rotate: 0deg; } 91%, 97% { rotate: -14deg; } 94% { rotate: 12deg; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }

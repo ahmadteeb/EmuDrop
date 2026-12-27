@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmuDrop: get games on your handheld, no PC needed</title>
+<meta name="description" content="Free, open-source app to browse, search and download games right on your TrimUI, Anbernic or Powkiddy handheld, with PortMaster and RomM support.">
+<link rel="canonical" href="https://ahmadteeb.github.io/EmuDrop/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="EmuDrop: get games on your handheld, no PC needed">
+<meta property="og:description" content="Browse, search and download games right on your TrimUI, Anbernic or Powkiddy handheld. Free and open source.">
+<meta property="og:url" content="https://ahmadteeb.github.io/EmuDrop/">
+<meta property="og:image" content="https://ahmadteeb.github.io/EmuDrop/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f0f23">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/chakra-petch.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="wrap top">
+  <a class="brand" href="./"><img src="img/icon.png" alt="" width="44" height="44">EmuDrop</a>
+  <nav aria-label="Main">
+    <a href="#get">Download</a>
+    <a href="#features">Features</a>
+    <a href="#questions">Questions</a>
+    <a href="https://github.com/ahmadteeb/EmuDrop">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<div class="wrap hero">
+  <div class="intro">
+    <h1>Get games on your handheld. Leave the PC off.</h1>
+    <div>
+      <p>EmuDrop lets you browse, search and download games on the device itself. It’s free and open source.</p>
+      <p class="actions">
+        <a class="button" href="#get">Find your download</a>
+        <a class="quiet" href="https://github.com/ahmadteeb/EmuDrop/releases/latest">See what’s new</a>
+      </p>
+    </div>
+  </div>
+
+  <figure>
+    <div class="device">
+      <img id="screen" src="img/platforms.webp" width="856" height="370" alt="EmuDrop on a TrimUI Smart Pro, showing a grid of platforms with PortMaster selected">
+      <span class="glass"></span><span class="stick"></span><span class="stick right"></span>
+      <i data-press="platforms" style="left:90.19%;top:42.16%"></i>
+      <i data-press="games" style="left:94.16%;top:32.70%"></i>
+      <i data-press="search" style="left:86.21%;top:32.70%"></i>
+      <i data-press="downloads" style="left:90.19%;top:23.24%"></i>
+      <i data-press="sources" style="left:85.28%;top:84.86%"></i>
+    </div>
+    <div class="screens" role="group" aria-label="Choose a screen to look at" hidden>
+      <button aria-pressed="true" data-screen="platforms" data-alt="a grid of platforms with PortMaster selected" data-caption="Pick a platform, or open PortMaster’s games."><kbd aria-hidden="true">B</kbd>Platforms</button>
+      <button aria-pressed="false" data-screen="games" data-alt="a list of games with the cover of the selected one" data-caption="Scroll the list and see each game’s cover. Press A to download it."><kbd aria-hidden="true">A</kbd>Games</button>
+      <button aria-pressed="false" data-screen="search" data-alt="the on-screen keyboard above the search results" data-caption="Press Y in a game list and type with the on-screen keyboard."><kbd aria-hidden="true">Y</kbd>Search</button>
+      <button aria-pressed="false" data-screen="downloads" data-alt="several downloads with their progress" data-caption="Download several games at once. Pause any of them and carry on later."><kbd aria-hidden="true">X</kbd>Downloads</button>
+      <button aria-pressed="false" data-screen="sources" data-alt="a list of sources to choose from" data-caption="Press SELECT to choose where games come from. On the platforms screen it changes the language."><kbd aria-hidden="true">SELECT</kbd>Sources</button>
+    </div>
+    <figcaption id="caption" aria-live="polite">Pick a platform, or open PortMaster’s games.</figcaption>
+  </figure>
+
+  <dl class="stats">
+    <div><dt>app downloads</dt><dd id="downloads">26,450</dd></div>
+    <div><dt>stars on GitHub</dt><dd id="stars">126</dd></div>
+    <div><dt>games to browse</dt><dd>59,000+</dd></div>
+    <div><dt>platforms</dt><dd>40</dd></div>
+    <div><dt>languages</dt><dd>24</dd></div>
+  </dl>
+</div>
+
+<section class="wrap consoles">
+  <h2>From the Atari 2600 to the PSP</h2>
+  <p class="lead">Games are extracted and put in the right folder, with their cover art, so they’re ready to play.</p>
+  <ul>
+    <li><img src="img/consoles/portmaster.webp" alt="PortMaster" width="130" height="130" loading="lazy"></li>
+    <li><img src="img/consoles/ps.webp" alt="PlayStation" width="300" height="68" loading="lazy"></li>
+    <li><img src="img/consoles/sfc.webp" alt="Super Nintendo" width="300" height="101" loading="lazy"></li>
+    <li><img src="img/consoles/gba.webp" alt="Game Boy Advance" width="300" height="36" loading="lazy"></li>
+    <li><img src="img/consoles/psp.webp" alt="PSP" width="300" height="68" loading="lazy"></li>
+    <li><img src="img/consoles/dc.webp" alt="Dreamcast" width="300" height="55" loading="lazy"></li>
+    <li><img src="img/consoles/md.webp" alt="Mega Drive" width="300" height="55" loading="lazy"></li>
+    <li><img src="img/consoles/saturn.webp" alt="Sega Saturn" width="300" height="69" loading="lazy"></li>
+    <li><img src="img/consoles/gg.webp" alt="Game Gear" width="300" height="40" loading="lazy"></li>
+    <li><img src="img/consoles/neogeo.webp" alt="Neo Geo" width="300" height="92" loading="lazy"></li>
+    <li><img src="img/consoles/pce.webp" alt="PC Engine" width="259" height="130" loading="lazy"></li>
+    <li><img src="img/consoles/lynx.webp" alt="Atari Lynx" width="300" height="64" loading="lazy"></li>
+    <li><img src="img/consoles/amiga.webp" alt="Amiga" width="300" height="73" loading="lazy"></li>
+    <li><img src="img/consoles/c64.webp" alt="Commodore 64" width="300" height="38" loading="lazy"></li>
+    <li><img src="img/consoles/atari2600.webp" alt="Atari 2600" width="300" height="66" loading="lazy"></li>
+    <li><img src="img/consoles/mame.webp" alt="MAME arcade" width="300" height="92" loading="lazy"></li>
+    <li><img src="img/consoles/segacd.webp" alt="Mega-CD" width="300" height="49" loading="lazy"></li>
+    <li><img src="img/consoles/dos.webp" alt="MS-DOS" width="297" height="130" loading="lazy"></li>
+  </ul>
+</section>
+
+<section id="get" class="wrap">
+  <h2>Which handheld do you have?</h2>
+  <p class="lead">Each system has its own file. Pick your device to see the right one.</p>
+  <div class="panel">
+    <form class="devices" hidden>
+      <fieldset>
+        <legend class="hide">Your handheld</legend>
+        <label><input type="radio" name="device" value="smartpro" checked><span>TrimUI Smart Pro</span></label>
+        <label><input type="radio" name="device" value="brick"><span>TrimUI Brick</span></label>
+        <label><input type="radio" name="device" value="smartpros"><span>TrimUI Smart Pro S</span></label>
+        <label><input type="radio" name="device" value="anbernic"><span>Anbernic RG35XX, CubeXX</span></label>
+        <label><input type="radio" name="device" value="rgb30"><span>Powkiddy RGB30</span></label>
+      </fieldset>
+    </form>
+    <div class="systems">
+      <p id="count" class="count" role="status" hidden></p>
+      <article data-devices="smartpro brick smartpros">
+        <div>
+          <h3>Stock OS</h3>
+          <p>The system your TrimUI came with.</p>
+        </div>
+        <a class="button" href="https://github.com/ahmadteeb/EmuDrop/releases/latest/download/EmuDropStockOS.tar.gz">Download<span class="hide"> for Stock OS</span></a>
+        <dl><div><dt>Extract to</dt><dd><code>/mnt/SDCARD/Apps/</code></dd></div><div><dt>Open it from</dt><dd>Apps</dd></div></dl>
+        <p class="note">Coming from v2.1.6 or older? Delete the old EmuDrop folder first.</p>
+      </article>
+      <article data-devices="smartpro brick">
+        <div>
+          <h3>CrossMix</h3>
+          <p>For TrimUI devices running CrossMix-OS.</p>
+        </div>
+        <a class="button" href="https://github.com/ahmadteeb/EmuDrop/releases/latest/download/EmuDrop.zip">Download<span class="hide"> for CrossMix</span></a>
+        <dl><div><dt>Extract to</dt><dd><code>/mnt/SDCARD/Apps/</code></dd></div><div><dt>Open it from</dt><dd>Apps</dd></div></dl>
+      </article>
+      <article data-devices="smartpro brick">
+        <div>
+          <h3>NextUI</h3>
+          <p>For TrimUI devices running NextUI.</p>
+        </div>
+        <a class="button" href="https://github.com/ahmadteeb/EmuDrop/releases/latest/download/EmuDropNextUI.zip">Download<span class="hide"> for NextUI</span></a>
+        <dl><div><dt>Extract to</dt><dd><code>/mnt/SDCARD/Tools/tg5040/</code></dd></div><div><dt>Open it from</dt><dd>Tools</dd></div></dl>
+        <p class="note">PortMaster games aren’t available here.</p>
+      </article>
+      <article data-devices="smartpro brick anbernic">
+        <div>
+          <h3>Knulli</h3>
+          <p>For TrimUI and Anbernic devices running Knulli.</p>
+        </div>
+        <a class="button" href="https://github.com/ahmadteeb/EmuDrop/releases/latest/download/EmuDropKnulli.zip">Download<span class="hide"> for Knulli</span></a>
+        <dl><div><dt>Extract to</dt><dd><code>/userdata/roms/pygame/</code></dd></div><div><dt>Open it from</dt><dd>Pygame</dd></div></dl>
+        <p class="note">If EmuDrop closes right after an update, open it again.</p>
+      </article>
+      <article data-devices="rgb30">
+        <div>
+          <h3>ROCKNIX</h3>
+          <p>For the RGB30 running ROCKNIX.</p>
+        </div>
+        <a class="button" href="https://github.com/ahmadteeb/EmuDrop/releases/latest/download/EmuDropROCKNIX.zip">Download<span class="hide"> for ROCKNIX</span></a>
+        <dl><div><dt>Extract to</dt><dd><code>/storage/roms/ports/</code></dd></div><div><dt>Open it from</dt><dd>Ports</dd></div></dl>
+        <p class="note">Keep <code>EmuDrop.sh</code> next to the EmuDrop folder. New versions need to be installed by hand.</p>
+      </article>
+    </div>
+    <p class="after">Turn on Wi-Fi before you open EmuDrop for the first time, so it can fetch its list of games.</p>
+  </div>
+</section>
+
+<section id="features" class="wrap">
+  <h2>More than one place to get games</h2>
+  <div class="places">
+    <div class="port">
+      <img src="img/consoles/portmaster.webp" alt="" width="96" height="96" loading="lazy">
+      <h3>PortMaster</h3>
+      <p>PC games made to run on handhelds. EmuDrop installs the game and the extra files it needs, so you don’t have to open PortMaster each time.</p>
+      <p>You need <a href="https://portmaster.games">PortMaster</a> on your device. Open it once after installing it. Some games also need files from a copy you own. Press <kbd>SELECT</kbd> in the list to hide those.</p>
+    </div>
+    <div class="romm">
+      <h3>Your own RomM server</h3>
+      <p>Keep your collection at home on <a href="https://github.com/rommapp/romm">RomM</a>? Connect EmuDrop to it and download from the couch.</p>
+      <p>Add your server’s address once, then press <kbd>START</kbd> on the platforms screen to switch to it.</p>
+      <p><a href="https://github.com/ahmadteeb/EmuDrop#romm">See the setup steps</a></p>
+    </div>
+  </div>
+  <div class="languages">
+    <div>
+      <h3>In your language</h3>
+      <p>EmuDrop starts in the language your device uses. There are 24 to choose from.</p>
+    </div>
+    <p class="names"><span lang="ar">العربية</span> <span lang="cs">Čeština</span> <span lang="de">Deutsch</span> <span lang="el">Ελληνικά</span> <span lang="en">English</span> <span lang="es">Español</span> <span lang="fr">Français</span> <span lang="hu">Magyar</span> <span lang="id">Indonesia</span> <span lang="it">Italiano</span> <span lang="ja">日本語</span> <span lang="ko">한국어</span> <span lang="nl">Nederlands</span> <span lang="pl">Polski</span> <span lang="pt">Português</span> <span lang="pt-BR">Português (Brasil)</span> <span lang="ro">Română</span> <span lang="ru">Русский</span> <span lang="sv">Svenska</span> <span lang="tr">Türkçe</span> <span lang="uk">Українська</span> <span lang="vi">Tiếng Việt</span> <span lang="zh-CN">简体中文</span> <span lang="zh-TW">繁體中文</span></p>
+  </div>
+</section>
+
+<section id="questions" class="wrap questions">
+  <h2>Questions</h2>
+  <div>
+    <details><summary>Does it work on spruce, muOS or ArkOS?</summary><p>Not yet. There is no EmuDrop version for them. If you’d like to help test one, <a href="https://github.com/ahmadteeb/EmuDrop/issues">open an issue</a> and say which device you have.</p></details>
+    <details><summary>How do I update it?</summary><p>On most systems EmuDrop looks for a new version when you open it with Wi-Fi on. On ROCKNIX, download the new version and replace the old one.</p></details>
+    <details><summary>The buttons are mixed up on Knulli. What can I do?</summary><p>Run <strong>EmuDropKeyConfig</strong> from the Pygame menu and press each button when it asks.</p></details>
+    <details><summary>Something doesn’t work. Where do I report it?</summary><p><a href="https://github.com/ahmadteeb/EmuDrop/issues">Open an issue on GitHub</a> with your device, its system, and the <code>EmuDrop.log</code> file from the EmuDrop folder.</p></details>
+    <details><summary>Can I download any game?</summary><p>Laws differ between countries. Only download games you have the right to use.</p></details>
+  </div>
+</section>
+</main>
+
+<a class="support" href="https://www.buymeacoffee.com/ahmadteeb">
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v2.5M12.5 3v2.5"/></svg>
+  <span>Support me<span class="hide"> on Buy Me a Coffee</span></span>
+</a>
+
+<footer>
+  <div class="wrap">
+    <p>Made by <a href="https://github.com/ahmadteeb">ahmadteeb</a> with help from <a href="https://github.com/ahmadteeb/EmuDrop/graphs/contributors">contributors</a>. If you enjoy it, you can <a href="https://www.buymeacoffee.com/ahmadteeb">buy me a coffee</a>.</p>
+    <p>EmuDrop is not affiliated with TrimUI, Anbernic, Powkiddy, PortMaster, RomM or the console makers. Logos belong to their owners.</p>
+  </div>
+</footer>
+
+<script>
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const screen = document.getElementById('screen'), caption = document.getElementById('caption');
+const buttons = [...document.querySelectorAll('.screens button')];
+buttons[0].parentElement.hidden = false;
+for (const button of buttons) button.addEventListener('click', () => {
+  for (const other of buttons) other.setAttribute('aria-pressed', other === button);
+  screen.src = `img/${button.dataset.screen}.webp`;
+  screen.alt = `EmuDrop on a TrimUI Smart Pro, showing ${button.dataset.alt}`;
+  caption.textContent = button.dataset.caption;
+  if (still.matches) return;
+  document.querySelector('.glass').animate({ opacity: [.85, 0] }, { duration: 350, easing: 'ease-out' });
+  document.querySelector(`[data-press=${button.dataset.screen}]`).animate(
+    { boxShadow: ['0 0 0 3px #b5f0ea', '0 0 0 14px #b5f0ea00'] }, { duration: 500, easing: 'ease-out' });
+});
+for (const spot of document.querySelectorAll('[data-press]'))
+  spot.addEventListener('click', () => buttons.find(button => button.dataset.screen === spot.dataset.press).click());
+addEventListener('load', () => { for (const button of buttons) new Image().src = `img/${button.dataset.screen}.webp`; });
+
+const form = document.querySelector('.devices'), systems = [...document.querySelectorAll('[data-devices]')];
+const count = document.getElementById('count');
+form.hidden = count.hidden = false;
+function pick() {
+  const chosen = form.querySelector(':checked');
+  for (const system of systems) system.hidden = !system.dataset.devices.split(' ').includes(chosen.value);
+  const shown = systems.filter(system => !system.hidden).length;
+  count.textContent = shown > 1
+    ? `${shown} systems run on this device. Choose the one you have installed.` : 'There is one version for this device.';
+}
+form.addEventListener('change', pick);
+pick();
+
+// The numbers in the page are used when GitHub can't be reached
+const github = path => fetch(`https://api.github.com/repos/ahmadteeb/EmuDrop${path}`).then(answer => answer.ok ? answer.json() : Promise.reject(answer.status));
+const live = {
+  stars: github('').then(repo => repo.stargazers_count),
+  // Only the app itself: releases also hold the game catalog, which EmuDrop downloads on its own
+  downloads: github('/releases?per_page=100').then(releases => releases.flatMap(release => release.assets)
+    .filter(file => file.name.startsWith('EmuDrop')).reduce((sum, file) => sum + file.download_count, 0)),
+};
+for (const id in live) live[id].then(value => { document.getElementById(id).textContent = value.toLocaleString('en'); }).catch(() => {});
+
+const seen = new IntersectionObserver(async ([entry]) => {
+  if (!entry.isIntersecting) return;
+  seen.disconnect();
+  const wait = new Promise(done => setTimeout(done, 1500));
+  await Promise.race([Promise.allSettled(Object.values(live)), wait]);
+  if (still.matches) return;
+  for (const number of document.querySelectorAll('.stats dd')) {
+    const text = number.textContent, end = parseInt(text.replace(/,/g, '')), start = performance.now();
+    requestAnimationFrame(function step(now) {
+      const part = Math.min(Math.max(now - start, 0) / 1100, 1);
+      number.textContent = part < 1 ? Math.round(end * (1 - (1 - part) ** 3)).toLocaleString('en') : text;
+      if (part < 1) requestAnimationFrame(step);
+    });
+  }
+}, { threshold: .4 });
+seen.observe(document.querySelector('.stats'));
+</script>
+</body>
+</html>
