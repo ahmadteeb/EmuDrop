@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Łączenie z {name}…",
   "Can't load from RomM": "Nie można wczytać z RomM",
   "Check the username and password in assets/romm.json": "Sprawdź nazwę użytkownika i hasło w assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Sprawdź adres w assets/romm.json i czy serwer działa"
+  "Check the address in assets/romm.json and that the server is running": "Sprawdź adres w assets/romm.json i czy serwer działa",
+  "Ready to play": "Gotowe do gry",
+  "Needs your own game files": "Wymaga własnych plików gry",
+  "Can't load PortMaster": "Nie można wczytać PortMaster",
+  "Check your internet connection and try again.": "Sprawdź połączenie z internetem i spróbuj ponownie.",
+  "Installing": "Instalowanie"
 }

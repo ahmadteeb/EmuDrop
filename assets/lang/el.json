@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Σύνδεση με {name}…",
   "Can't load from RomM": "Αδυναμία φόρτωσης από το RomM",
   "Check the username and password in assets/romm.json": "Ελέγξτε το όνομα χρήστη και τον κωδικό στο assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Ελέγξτε τη διεύθυνση στο assets/romm.json και ότι ο διακομιστής λειτουργεί"
+  "Check the address in assets/romm.json and that the server is running": "Ελέγξτε τη διεύθυνση στο assets/romm.json και ότι ο διακομιστής λειτουργεί",
+  "Ready to play": "Έτοιμο για παιχνίδι",
+  "Needs your own game files": "Χρειάζεται τα δικά σας αρχεία",
+  "Can't load PortMaster": "Αδυναμία φόρτωσης του PortMaster",
+  "Check your internet connection and try again.": "Ελέγξτε τη σύνδεση στο διαδίκτυο και δοκιμάστε ξανά.",
+  "Installing": "Εγκατάσταση"
 }

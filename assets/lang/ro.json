@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Conectare la {name}…",
   "Can't load from RomM": "Nu se poate încărca din RomM",
   "Check the username and password in assets/romm.json": "Verifică numele de utilizator şi parola din assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Verifică adresa din assets/romm.json şi dacă serverul rulează"
+  "Check the address in assets/romm.json and that the server is running": "Verifică adresa din assets/romm.json şi dacă serverul rulează",
+  "Ready to play": "Gata de joc",
+  "Needs your own game files": "Necesită fişierele tale de joc",
+  "Can't load PortMaster": "Nu se poate încărca PortMaster",
+  "Check your internet connection and try again.": "Verifică conexiunea la internet şi încearcă din nou.",
+  "Installing": "Se instalează"
 }

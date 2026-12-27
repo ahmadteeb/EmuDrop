@@ -80,5 +80,10 @@
   "Connecting to {name}…": "{name}に接続中…",
   "Can't load from RomM": "RomMから読み込めません",
   "Check the username and password in assets/romm.json": "assets/romm.jsonのユーザー名とパスワードを確認してください",
-  "Check the address in assets/romm.json and that the server is running": "assets/romm.jsonのアドレスと、サーバーの動作を確認してください"
+  "Check the address in assets/romm.json and that the server is running": "assets/romm.jsonのアドレスと、サーバーの動作を確認してください",
+  "Ready to play": "すぐに遊べる",
+  "Needs your own game files": "ゲームファイルが必要",
+  "Can't load PortMaster": "PortMasterを読み込めません",
+  "Check your internet connection and try again.": "インターネット接続を確認して、もう一度お試しください。",
+  "Installing": "インストール中"
 }

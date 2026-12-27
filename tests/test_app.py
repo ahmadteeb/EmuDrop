@@ -5,6 +5,8 @@ Set SCREENSHOT_DIR to also save what each view looks like on every screen size.
 import ast
 import ctypes
 import glob
+import hashlib
+import io
 import json
 import os
 import re
@@ -14,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from dataclasses import fields
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
@@ -36,9 +39,11 @@ import sdl2
 import sdl2.sdlimage
 
 from app import GameDownloaderApp
+from data import portmaster
 from data.romm import RommLibrary
 from ui.base_view import BaseView, _font_name
 from utils import i18n
+from utils.alert_manager import AlertManager
 from utils.config import Config
 from utils.download_manager import DownloadManager, GameProp
 from utils.games_extractor_converter import GamesExtractorConverter
@@ -286,6 +291,121 @@ class SplitArchiveTest(unittest.TestCase):
         self.assertEqual(names, ['game.iso'])
         with open(os.path.join(os.environ['ROMS_DIR'], Config.SYSTEMS_MAPPING['PSP'], 'game.iso'), 'rb') as f:
             self.assertEqual(f.read(), image)
+
+
+class PortMasterTest(unittest.TestCase):
+    """Lists and downloads ports from a stand-in, into a folder standing in for PortMaster's"""
+
+    def setUp(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('Zelda Like.sh', '#!/bin/bash')
+            archive.writestr('zelda/data.bin', 'data')
+        content, runtime = buffer.getvalue(), b'a game engine'
+
+        def port(name, title, **attr):
+            return {'name': name, 'attr': {'title': title, 'image': {'screenshot': 'screenshot.jpg', 'covers': []}, **attr},
+                    'source': {'url': f'{self.url}/{name}'}}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(handler):
+                files = {'/zelda.like.zip': content, '/engine.squashfs': runtime}
+                utils = {'engine.squashfs': {
+                    'runtime_name': 'engine.squashfs', 'runtime_arch': 'aarch64', 'size': len(runtime),
+                    'md5': hashlib.md5(runtime).hexdigest(), 'url': self.url + '/engine.squashfs'}}
+                body = files.get(handler.path) or json.dumps({'utils': utils, 'ports': {p['name']: p for p in [
+                    port('zelda.like.zip', 'Zelda Like', rtr=True, arch=[], runtime=['engine']),
+                    port('bought.zip', 'Bought Game', rtr=False, arch=['aarch64', 'armhf'],
+                         image={'screenshot': 's.png', 'covers': ['my cover.png']}),
+                    port('old.zip', 'Only 32-bit', rtr=True, arch=['armhf']),
+                    port('beta.zip', 'Testing', rtr=True, exp=True)]}}).encode()
+                handler.send_response(200)
+                handler.send_header('Content-Length', str(len(body)))
+                handler.end_headers()
+                handler.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        self.url = f'http://127.0.0.1:{server.server_port}'
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.folder, self.ports, roms = (tempfile.mkdtemp(dir=WORK) for _ in range(3))
+        self.menu = os.path.join(roms, Config.SYSTEMS_MAPPING['PORTMASTER'])
+        os.makedirs(self.menu)
+        for patch in (mock.patch('utils.download_manager.ScreenScraper'),
+                      mock.patch.object(portmaster, 'PORTS_URL', self.url + '/ports.json'),
+                      mock.patch.object(portmaster, '_ports', []),
+                      mock.patch.dict(os.environ, PORTMASTER_DIR=self.folder, PORTS_DIR=self.ports, ROMS_DIR=roms)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_only_offered_when_installed(self):
+        self.assertTrue(portmaster.is_installed())
+        for folder in ('', os.path.join(self.folder, 'missing')):
+            with mock.patch.dict(os.environ, PORTMASTER_DIR=folder):
+                self.assertFalse(portmaster.is_installed())
+
+    def test_list_filter_and_search(self):
+        def names(**filters):
+            total, games = portmaster.get_games(**filters)
+            return total, [game['name'] for game in games]
+        self.assertEqual(names(), (2, ['Bought Game', 'Zelda Like']))
+        self.assertEqual(names(limit=1, offset=1), (2, ['Zelda Like']))
+        self.assertEqual(names(source_id=portmaster.READY), (1, ['Zelda Like']))
+        self.assertEqual(names(source_id=portmaster.NEEDS_FILES), (1, ['Bought Game']))
+        self.assertEqual(names(search_text='LIKE zel'), (1, ['Zelda Like']))
+        bought, zelda = portmaster.get_games()[1]
+        self.assertTrue(bought['image_url'].endswith('/ports/bought/my%20cover.png'))
+        self.assertTrue(zelda['image_url'].endswith('/ports/zelda.like/screenshot.jpg'))
+        self.assertEqual(bought['source_name'], 'Needs your own game files')
+
+    def install(self):
+        manager = DownloadManager(portmaster.get_games()[1][1])
+        manager.start_download()
+        manager.download_thread.join(10)
+        return manager
+
+    def files(self, folder):
+        return sorted(os.path.relpath(os.path.join(path, name), folder)
+                      for path, _, names in os.walk(folder) for name in names)
+
+    def test_port_is_installed_with_its_runtime(self):
+        with open(os.path.join(self.menu, 'PORTS_cache7.db'), 'w'):
+            pass
+        manager = self.install()
+        self.assertEqual((manager.status['state'], manager.status['error_message']), ('completed', ''))
+        self.assertEqual(self.files(self.ports), ['Zelda Like.sh', 'zelda/data.bin'])
+        self.assertEqual(self.files(self.menu), ['Zelda Like.sh'])
+        self.assertTrue(os.access(os.path.join(self.menu, 'Zelda Like.sh'), os.X_OK))
+        self.assertEqual(self.files(self.folder), ['libs/engine.squashfs'])
+        self.assertFalse(os.path.exists(manager.download_path))
+
+    def test_damaged_runtime_installs_nothing(self):
+        portmaster.get_games()
+        with mock.patch.dict(portmaster._ports[1]['runtimes'][0], md5='0'):
+            self.assertEqual(self.install().status['state'], 'error')
+        self.assertEqual((self.files(self.ports), self.files(self.menu), self.files(self.folder)), ([], [], []))
+
+    def test_failed_install_is_removed_unless_it_was_there_before(self):
+        def fail(archive, name, folder):
+            archive.extract(name, folder)
+            raise OSError('disk full')
+        with mock.patch.object(portmaster, '_extract', side_effect=fail):
+            self.assertEqual(self.install().status['state'], 'error')
+            self.assertEqual((os.listdir(self.ports), os.listdir(self.menu)), ([], []))
+            os.makedirs(os.path.join(self.ports, 'zelda', 'saves'))
+            self.assertEqual(self.install().status['state'], 'error')
+        self.assertTrue(os.path.isdir(os.path.join(self.ports, 'zelda', 'saves')))
+
+    def test_unreachable_list_is_reported(self):
+        alerts = AlertManager.get_instance()
+        self.addCleanup(alerts.hide_alert)
+        with mock.patch.object(portmaster, 'PORTS_URL', 'http://127.0.0.1:1/ports.json'):
+            self.assertEqual(portmaster.get_games(), (0, []))
+        self.assertEqual(alerts.get_message(), "Can't load PortMaster")
 
 
 class RommTest(unittest.TestCase):

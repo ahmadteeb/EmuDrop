@@ -5,6 +5,7 @@ import base64
 import os
 import shutil
 import re
+from data import portmaster
 from utils.config import Config
 from utils.image_cache import ImageCache
 from utils.logger import logger
@@ -238,6 +239,8 @@ class ScreenScraper:
             return "Already scraped"
         
         try:
+            if system == portmaster.PLATFORM_ID:
+                raise ValueError("PortMaster has its own covers")
             logger.info("Trying to scrape using file name")
             trimed_file_name = self._trim_file_name(file_name)
             media_url = self._scrape_using_file_name(trimed_file_name, system)

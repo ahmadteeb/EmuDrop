@@ -27,6 +27,7 @@ fi
 export ROMS_DIR="/storage/roms/"
 export IMGS_DIR="/storage/roms/{SYSTEM}/images/{IMAGE_NAME}-image.png"
 export EXECUTABLES_DIR="$APP_DIR/EmuDrop/assets/executables/"
+export PORTMASTER_DIR="/storage/roms/ports/PortMaster"
 
 ./EmuDrop/EmuDrop
 #rm /tmp/stay_awake
