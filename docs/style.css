@@ -41,6 +41,9 @@ nav a:not(.button) { display: inline-flex; align-items: center; min-height: 2.75
 nav a:not(.button):hover { text-decoration: underline; }
 nav .button { min-height: 2.75rem; padding: .4rem 1.25rem; }
 
+.star { display: inline-flex; align-items: center; gap: .45rem; }
+.star svg { flex: none; color: #ffdd00; }
+
 .hero { position: relative; padding-top: clamp(1.5rem, 4vw, 2.75rem); }
 .intro { position: relative; z-index: 1; display: grid; grid-template-columns: 1.55fr 1fr; gap: 1.5rem 3.5rem; align-items: end; }
 h1 { font-size: clamp(2.3rem, 5.4vw, 4rem); line-height: 1; }
@@ -73,12 +76,19 @@ figcaption { min-height: 1.6em; margin: 1rem auto 0; color: var(--soft); text-al
 .stats { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 1.75rem 2rem; margin: clamp(2.5rem, 6vw, 4rem) 0 0; }
 .stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .stats dt { color: var(--soft); }
+.stats div { position: relative; }
+.stats a { color: inherit; }
+.stats a::after { content: ""; position: absolute; inset: 0; } /* the number opens the link too */
+.stats div:hover a { color: var(--light); }
 .stats dd { margin: 0; font: 700 clamp(2rem, 4vw, 2.9rem)/1.15 "Chakra Petch", Rubik, sans-serif; font-variant-numeric: tabular-nums; }
 
 .consoles ul { display: grid; grid-template-columns: repeat(6, 1fr); gap: .75rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
 .consoles li { display: grid; place-items: center; height: clamp(4.75rem, 10vw, 7rem); padding: .9rem; border: 2px solid transparent; border-radius: .7rem; background: var(--card); }
 .consoles li:first-child { background: var(--selected); border-color: var(--ring); }
 .consoles img { display: block; width: auto; height: auto; max-width: min(100%, 8.5rem); max-height: clamp(2.6rem, 5vw, 3.6rem); }
+
+.version { min-height: 1.6em; color: var(--soft); }
+.version strong { color: var(--text); font-weight: 600; }
 
 .panel { display: grid; grid-template-columns: 18rem 1fr; margin-top: 2.25rem; border-radius: 1.25rem; background: #16152e; overflow: hidden; }
 .devices { padding: 1.25rem; border-right: 1px solid var(--line); }
@@ -100,6 +110,11 @@ article dl div { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
 article dt { color: var(--soft); }
 article dd { margin: 0; }
 article .note { font-size: .95rem; }
+.thanks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem 1.25rem; border: 2px solid var(--ring); border-radius: .7rem; background: var(--selected); }
+.thanks:empty { display: contents; }
+.thanks p { flex: 1 1 18rem; margin: 0; color: var(--text); }
+.thanks a { min-height: 2.75rem; padding: 0 1.1rem; border-radius: 99rem; background: var(--bg); color: var(--text); font-weight: 600; text-decoration: none; }
+.thanks a:hover { background: var(--card); }
 .how { margin-top: 3rem; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem 2.5rem; margin: 1.5rem 0 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; padding-top: 1.1rem; border-top: 2px solid var(--violet); color: var(--soft); }
@@ -146,10 +161,12 @@ footer p:first-child { margin-top: 0; }
   fieldset { display: flex; flex-wrap: wrap; }
   .consoles ul { grid-template-columns: repeat(3, 1fr); }
 }
+@media (max-width: 44rem) { .extra { display: none !important; } }
 @media (max-width: 34rem) {
-  .extra { display: none !important; }
-  nav { gap: .9rem; }
-  nav .button { padding-inline: 1rem; }
+  .top { gap: .5rem; }
+  .top .star { gap: .3rem; }
+  nav { gap: .8rem; }
+  nav .button { padding-inline: .8rem; }
   .brand { gap: .5rem; font-size: 1.2rem; }
   .brand img { width: 36px; height: 36px; }
   fieldset { display: grid; grid-template-columns: 1fr 1fr; }
@@ -187,6 +204,7 @@ footer p:first-child { margin-top: 0; }
 
   .consoles li { transition: translate .2s, background .2s; }
   .consoles li:hover { translate: 0 -4px; background: var(--raised); }
+  .thanks:not(:empty) { animation: rise .35s ease-out; }
   .systems article { animation: rise .35s ease-out; }
   details[open] p { animation: rise .25s ease-out; }
 

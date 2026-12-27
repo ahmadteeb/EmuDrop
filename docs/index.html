@@ -52,7 +52,7 @@
   <nav aria-label="Main">
     <a class="extra" href="#features">Features</a>
     <a class="extra" href="#questions">Questions</a>
-    <a href="https://github.com/ahmadteeb/EmuDrop">GitHub</a>
+    <a class="star" href="https://github.com/ahmadteeb/EmuDrop" aria-label="Star on GitHub"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2l-5-4.9 6.9-1z"/></svg><span>Star<span class="extra"> on GitHub</span></span></a>
     <a class="button" href="#get">Download</a>
   </nav>
 </div>
@@ -66,7 +66,7 @@
       <p>EmuDrop lets you browse, search and download games on the device itself. It’s free and open source.</p>
       <p class="actions">
         <a class="button" href="#get">Find your download</a>
-        <a class="quiet" href="https://github.com/ahmadteeb/EmuDrop/releases/latest">See what’s new</a>
+        <a id="news" class="quiet" href="https://github.com/ahmadteeb/EmuDrop/releases/latest">See what’s new</a>
       </p>
     </div>
   </div>
@@ -94,7 +94,7 @@
 
   <dl class="stats">
     <div><dt>app downloads</dt><dd id="downloads">26,450</dd></div>
-    <div><dt>stars on GitHub</dt><dd id="stars">126</dd></div>
+    <div><dt><a href="https://github.com/ahmadteeb/EmuDrop">stars on GitHub</a></dt><dd id="stars">126</dd></div>
     <div><dt>games to browse</dt><dd>59,000+</dd></div>
     <div><dt>platforms</dt><dd>40</dd></div>
     <div><dt>languages</dt><dd>24</dd></div>
@@ -129,6 +129,7 @@
 <section id="get" class="wrap">
   <h2>Which handheld do you have?</h2>
   <p class="lead">Each system has its own file. Pick your device to see the right one.</p>
+  <p id="version" class="version"></p>
   <div class="panel">
     <form class="devices" hidden>
       <fieldset>
@@ -186,6 +187,11 @@
         <dl><div><dt>Extract to</dt><dd><code>/storage/roms/ports/</code></dd></div><div><dt>Open it from</dt><dd>Ports</dd></div></dl>
         <p class="note">Keep <code>EmuDrop.sh</code> next to the EmuDrop folder. New versions need to be installed by hand.</p>
       </article>
+      <div id="thanks" class="thanks" role="status"></div>
+      <template id="thanks-text">
+        <p><strong>Your download has started.</strong> If you like EmuDrop, a star on GitHub helps other people find it.</p>
+        <a class="star" href="https://github.com/ahmadteeb/EmuDrop" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2l-5-4.9 6.9-1z"/></svg>Star on GitHub</a>
+      </template>
     </div>
   </div>
   <h3 class="how">How to install it</h3>
@@ -278,17 +284,37 @@ function pick() {
     ? `${shown} systems run on this device. Choose the one you have installed.` : 'There is one version for this device.';
 }
 form.addEventListener('change', pick);
+
+const thanks = document.getElementById('thanks');
+for (const system of systems) system.querySelector('.button').addEventListener('click', () => {
+  system.append(thanks);
+  // Filled after the move, so screen readers announce it
+  setTimeout(() => thanks.replaceChildren(document.getElementById('thanks-text').content.cloneNode(true)), 100);
+});
 pick();
 
 // The numbers in the page are used when GitHub can't be reached
 const github = path => fetch(`https://api.github.com/repos/ahmadteeb/EmuDrop${path}`).then(answer => answer.ok ? answer.json() : Promise.reject(answer.status));
+const releases = github('/releases?per_page=100');
 const live = {
   stars: github('').then(repo => repo.stargazers_count),
   // Only the app itself: releases also hold the game catalog, which EmuDrop downloads on its own
-  downloads: github('/releases?per_page=100').then(releases => releases.flatMap(release => release.assets)
+  downloads: releases.then(all => all.flatMap(release => release.assets)
     .filter(file => file.name.startsWith('EmuDrop')).reduce((sum, file) => sum + file.download_count, 0)),
 };
 for (const id in live) live[id].then(value => { document.getElementById(id).textContent = value.toLocaleString('en'); }).catch(() => {});
+
+// The newest release that holds the app. Left out when GitHub can't be reached, so an old version is never shown as the latest.
+releases.then(all => {
+  const { tag_name: version, published_at: date } = all.find(release => !release.draft && !release.prerelease
+    && release.assets.some(file => file.name.startsWith('EmuDrop')));
+  document.getElementById('news').textContent = `What’s new in ${version}`;
+  document.getElementById('version').innerHTML = '<strong></strong> is the latest version, released on <time></time>.';
+  document.querySelector('#version strong').textContent = `EmuDrop ${version}`;
+  const time = document.querySelector('#version time');
+  time.dateTime = date;
+  time.textContent = new Date(date).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+}).catch(() => {});
 
 const seen = new IntersectionObserver(async ([entry]) => {
   if (!entry.isIntersecting) return;
