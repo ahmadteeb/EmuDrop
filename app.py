@@ -141,6 +141,8 @@ class GameDownloaderApp:
             self.held_keys = {}  # Key held on the controller -> time of its next repeat
             self.held_hat_key = None  # The one of them held on the D-pad
             self.last_input = {}  # Key -> times it was last pressed and released
+            self.controller_heard = False  # Whether the controller has sent anything yet
+            self.last_pause_toggle = 0.0  # When a download was last paused or resumed
             self.logged_inputs = 0
             
             # Initialize joystick if available
@@ -354,11 +356,15 @@ class GameDownloaderApp:
             elif event.type == sdl2.SDL_KEYDOWN:
                 key = event.key.keysym.sym
                 self._log_input('key', key)
-                # Some systems also send the controller as a keyboard
+                # Some systems also send the controller as a keyboard, not always as the same key:
+                # START can come as Enter too. Once the controller itself was heard, only listen to that.
+                if self.controller_heard:
+                    continue
                 if key not in self.held_keys and not self._press(key):
                     return False
             elif event.type == sdl2.SDL_JOYBUTTONDOWN:
                 self._log_input('button', event.jbutton.button)
+                self.controller_heard = True
                 key = self._controller_key(event.jbutton.button)
                 if key is not None and not self._hold(key):
                     return False
@@ -366,6 +372,7 @@ class GameDownloaderApp:
                 self._release(self._controller_key(event.jbutton.button))
             elif event.type == sdl2.SDL_JOYHATMOTION:
                 self._log_input('hat', event.jhat.value)
+                self.controller_heard = True
                 if not self._handle_hat(event.jhat.value):
                     return False
         
@@ -579,8 +586,9 @@ class GameDownloaderApp:
                 self.alert_manager.hide_alert()
             return True
         
-        # Handle pause/resume for downloads
-        if key == sdl2.SDLK_p and self.view_state.mode == 'download_status':
+        # Handle pause/resume for downloads. A and START both do it, and never ask anything
+        if (key in (sdl2.SDLK_p, sdl2.SDLK_RETURN) and self.view_state.mode == 'download_status'
+                and not self.view_state.showing_confirmation):
             self._handle_pause_resume()
             return True
         
@@ -694,8 +702,14 @@ class GameDownloaderApp:
             self._change_page(-1)
             return True
             
+        # Handle stopping a download, which has its own button because it loses the download
+        if key == sdl2.SDLK_d and self.view_state.mode == 'download_status':
+            if self.selected_download in self.downloads:
+                self._show_confirmation('cancel')
+            return True
+            
         # Handle view switching
-        if key == sdl2.SDLK_d and self.view_state.mode != 'download_status':
+        if key == sdl2.SDLK_d:
             self._switch_view('download_status')
             return True
             
@@ -722,10 +736,7 @@ class GameDownloaderApp:
             
         # Handle confirmation and selection
         if key == sdl2.SDLK_RETURN:
-            if self.view_state.mode == 'download_status':
-                if self.selected_download and self.selected_download in self.downloads:
-                    self._show_confirmation('cancel')
-            elif self.view_state.mode == 'games':
+            if self.view_state.mode == 'games':
                 self._handle_game_selection()
             else:
                 self._handle_ok_button()
@@ -1508,8 +1519,11 @@ class GameDownloaderApp:
 
     def _handle_pause_resume(self):
         """Handle pause/resume functionality for downloads"""
-        if not self.downloads:
+        # A device that sends one press as two different keys must not pause and resume at once
+        now = time.monotonic()
+        if not self.downloads or now - self.last_pause_toggle < self.PRESS_ECHO:
             return
+        self.last_pause_toggle = now
             
         # If a specific download is selected, toggle that one
         if self.selected_download and self.selected_download in self.downloads:

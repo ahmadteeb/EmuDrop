@@ -249,6 +249,7 @@ class AppTest(unittest.TestCase):
         keys, clock = [], [1000.0]
         app = self.app
         app.held_keys, app.held_hat_key, app.last_input = {}, None, {}
+        app.controller_heard = False
         event = sdl2.SDL_Event()
         while sdl2.SDL_PollEvent(ctypes.byref(event)):
             pass
@@ -287,6 +288,14 @@ class AppTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.play(('wait', 1), *events), [key])
 
+    def test_start_that_also_comes_as_enter(self):
+        with mock.patch.multiple(Config, CONTROLLER_BUTTON_START=60, CONTROLLER_BUTTON_A=61):
+            tap = [('down', 61), ('up', 61), ('wait', 1)]
+            for start in ([('down', 60), ('key', sdl2.SDLK_RETURN), ('wait', .3), ('up', 60)],
+                          [('key', sdl2.SDLK_RETURN), ('down', 60), ('wait', .3), ('up', 60)],
+                          [('down', 60), ('wait', .3), ('up', 60), ('key', sdl2.SDLK_RETURN)]):
+                self.assertEqual(self.play(*tap, *start), [sdl2.SDLK_RETURN, sdl2.SDLK_p])
+
     def test_quick_taps_and_holding_still_work(self):
         right, down, centre = sdl2.SDL_HAT_RIGHT, sdl2.SDL_HAT_DOWN, sdl2.SDL_HAT_CENTERED
         tap = [('hat', right), ('wait', .06), ('hat', centre), ('wait', .06)]
@@ -315,12 +324,33 @@ class AppTest(unittest.TestCase):
 
     def test_only_the_download_asked_about_is_stopped(self):
         first, second = self.add_download('First', 'processing'), self.add_download('Second', 'processing')
-        self.press(sdl2.SDLK_d, sdl2.SDLK_RETURN)
+        self.press(sdl2.SDLK_d, sdl2.SDLK_d)
         first.status['state'] = 'completed'  # while the dialog is open
         self.app._update_downloads()
         self.press(sdl2.SDLK_LEFT, sdl2.SDLK_RETURN)
         self.assertEqual(list(self.app.downloads), ['Second'])
         self.assertEqual(second.status['state'], 'processing')
+
+    def test_pausing_never_asks(self):
+        manager = self.add_download('First', 'downloading')
+        self.press(sdl2.SDLK_d)
+        for key in (sdl2.SDLK_p, sdl2.SDLK_RETURN):
+            for paused in (True, False):
+                self.app.last_pause_toggle = 0
+                self.press(key)
+                self.assertEqual(manager.status['is_paused'], paused)
+                self.assertEqual(manager.pause_download.is_set(), paused)
+                self.assertFalse(self.app.view_state.showing_confirmation)
+        # One press that arrives as both keys
+        self.app.last_pause_toggle = 0
+        self.press(sdl2.SDLK_p, sdl2.SDLK_RETURN)
+        self.assertTrue(manager.status['is_paused'])
+        # Stopping still asks, and START does nothing behind the question
+        self.press(sdl2.SDLK_d)
+        self.assertTrue(self.app.view_state.showing_confirmation)
+        self.app.last_pause_toggle = 0
+        self.press(sdl2.SDLK_p)
+        self.assertTrue(manager.status['is_paused'])
 
     def test_pages_of_downloads_and_games(self):
         for i in range(12):
