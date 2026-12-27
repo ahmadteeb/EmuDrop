@@ -13,7 +13,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+import xml.etree.ElementTree as ET
 from dataclasses import fields
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
@@ -42,6 +44,8 @@ from utils import i18n
 from utils.config import Config
 from utils.download_manager import DownloadManager, GameProp
 from utils.games_extractor_converter import GamesExtractorConverter
+from utils.screenscrapper import ScreenScraper
+from utils.texture_manager import TextureManager
 
 SCREENS = [(1280, 720), (1024, 768), (720, 720), (640, 480)]
 SCREENSHOT_DIR = os.environ.get('SCREENSHOT_DIR')
@@ -293,6 +297,97 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.play(('key', sdl2.SDLK_RIGHT), ('wait', .2), ('key', sdl2.SDLK_RIGHT)), [sdl2.SDLK_RIGHT] * 2)
         with mock.patch.multiple(Config, CONTROLLER_BUTTON_RIGHT=60):
             self.assertEqual(self.play(('down', 60), ('wait', .5), ('up', 60), ('wait', 1)), [sdl2.SDLK_RIGHT] * 2)
+
+    def add_download(self, name, state):
+        manager = DownloadManager({f.name: '' for f in fields(GameProp)} | {'name': name})
+        manager.status['state'] = state
+        self.app.downloads[name] = {'manager': manager}
+        return manager
+
+    def test_a_failed_download_is_shown(self):
+        manager = self.add_download('Game', 'processing')
+        self.app._update_downloads()
+        manager.status['state'] = 'error'
+        self.app.needs_redraw = False
+        self.app._update_downloads()
+        self.assertTrue(self.app.needs_redraw)
+        self.assertEqual(self.app.toast[0], 'Failed: Game')
+
+    def test_only_the_download_asked_about_is_stopped(self):
+        first, second = self.add_download('First', 'processing'), self.add_download('Second', 'processing')
+        self.press(sdl2.SDLK_d, sdl2.SDLK_RETURN)
+        first.status['state'] = 'completed'  # while the dialog is open
+        self.app._update_downloads()
+        self.press(sdl2.SDLK_LEFT, sdl2.SDLK_RETURN)
+        self.assertEqual(list(self.app.downloads), ['Second'])
+        self.assertEqual(second.status['state'], 'processing')
+
+    def test_pages_of_downloads_and_games(self):
+        for i in range(12):
+            self.add_download(f'{i}', 'processing')
+        self.press(sdl2.SDLK_d, sdl2.SDLK_PAGEUP)
+        self.assertEqual(self.app.selected_download, '5')
+        self.press(sdl2.SDLK_PAGEDOWN)
+        self.assertEqual((self.app.selected_download, self.app.scroll_offset), ('0', 0))
+        self.press(sdl2.SDLK_BACKSPACE)
+        self.app.nav_state.selected_platform = [p['id'] for p in self.app.database.get_platforms()].index('PS')
+        self.press(sdl2.SDLK_RETURN, *[sdl2.SDLK_DOWN] * 8, sdl2.SDLK_RIGHT)
+        self.assertEqual((self.app.nav_state.game_page, self.app.nav_state.selected_game), (1, 8))
+        self.press(sdl2.SDLK_RIGHT)  # the last page has 6 games
+        self.assertEqual((self.app.nav_state.game_page, self.app.nav_state.selected_game), (2, 5))
+
+    def test_covers(self):
+        """The cover on screen loads even after scrolling past others, and a bad one is only tried once"""
+        textures, asked, go = TextureManager(self.app.renderer), [], threading.Event()
+        bad = os.path.join(WORK, 'bad.png')
+        with open(bad, 'w') as f:
+            f.write('not an image')
+
+        def download(url):
+            asked.append(url)
+            go.wait(5)
+            return {'http://a': None, 'http://c': bad}[url]
+
+        def wait_for(url):
+            for _ in range(200):
+                if textures.get_texture(url):
+                    return True
+                time.sleep(0.01)
+
+        with mock.patch('utils.texture_manager.ImageCache.download_image', side_effect=download):
+            for url in ('http://a', 'http://b', 'http://c'):
+                self.assertIsNone(textures.get_texture(url))
+            go.set()
+            for _ in range(200):  # without asking again
+                if 'http://c' in textures.image_paths:
+                    break
+                time.sleep(0.01)
+            self.assertTrue(wait_for('http://c'))
+            self.assertTrue(wait_for('http://a'))
+        self.assertEqual(asked, ['http://a', 'http://c'])
+        textures.cleanup()
+
+    def test_game_list_is_kept_safe(self):
+        folder = os.path.join(os.environ['ROMS_DIR'], Config.SYSTEMS_MAPPING['GBA'])
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, 'gamelist.xml')
+        scraper = ScreenScraper()
+        with open(path, 'w') as f:
+            f.write('<gameList><game id="9"><path>./Old.zip</path><favorite>true</favorite></game></gameList>')
+        for _ in range(2):
+            scraper._add_to_gamelist('GBA', 'New.zip', 'New-image.png')
+        games = ET.parse(path).getroot().findall('game')
+        self.assertEqual([(g.findtext('path'), g.findtext('name')) for g in games], [('./Old.zip', None), ('./New.zip', 'New')])
+        self.assertEqual((games[0].get('id'), games[0].findtext('favorite')), ('9', 'true'))
+        # A list that can't be read is left alone, and the game still counts as installed
+        with open(path, 'w') as f:
+            f.write('<gameList><game>')
+        with mock.patch.dict(os.environ, IMGS_DIR=os.path.join(WORK, '{SYSTEM}', '{IMAGE_NAME}.png')), \
+                mock.patch.object(Config, 'SYSTEMS_OS', 'knulli'), \
+                mock.patch.object(scraper.session, 'get', side_effect=OSError):
+            scraper.scrape_rom(None, 'New.zip', 'GBA')
+        with open(path) as f:
+            self.assertEqual(f.read(), '<gameList><game>')
 
     def test_source_is_chosen_by_id_and_only_on_select(self):
         self.app._render()
