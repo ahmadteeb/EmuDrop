@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Připojování k {name}…",
   "Can't load from RomM": "Nelze načíst z RomM",
   "Check the username and password in assets/romm.json": "Zkontrolujte uživatelské jméno a heslo v assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Zkontrolujte adresu v assets/romm.json a zda server běží"
+  "Check the address in assets/romm.json and that the server is running": "Zkontrolujte adresu v assets/romm.json a zda server běží",
+  "Ready to play": "Připraveno ke hraní",
+  "Needs your own game files": "Vyžaduje vlastní soubory hry",
+  "Can't load PortMaster": "Nelze načíst PortMaster",
+  "Check your internet connection and try again.": "Zkontrolujte připojení k internetu a zkuste to znovu.",
+  "Installing": "Instalace"
 }

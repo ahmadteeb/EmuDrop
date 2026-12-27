@@ -28,6 +28,8 @@ echo 1 > /tmp/stay_awake #keep screen awake
 export ROMS_DIR="/mnt/SDCARD/Roms/"
 export IMGS_DIR="/mnt/SDCARD/Imgs/{SYSTEM}/{IMAGE_NAME}.png"
 export EXECUTABLES_DIR="$APP_DIR/assets/executables/"
+export PORTMASTER_DIR="/mnt/SDCARD/Apps/PortMaster/PortMaster"
+export PORTS_DIR="/mnt/SDCARD/Data/ports"
 
 ./EmuDrop
 rm /tmp/stay_awake

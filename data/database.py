@@ -1,5 +1,6 @@
 import sqlite3
 import os
+from data import portmaster
 from utils.config import Config
 from utils.i18n import tr
 import logging
@@ -58,6 +59,8 @@ class Database:
                         ;"""
                 
             platforms = [{'id': "ALL", 'name': tr("All Platforms"), 'image': "all.png"}]
+            if portmaster.is_installed():
+                platforms.append(portmaster.get_platform())
             self.cursor.execute(query)
             platforms += [dict(row) for row in self.cursor.fetchall()]          
             logger.info(f"Retrieved {len(platforms)} platforms")
@@ -68,6 +71,8 @@ class Database:
     
     def get_games(self, platform_id, source_id=None, search_text=None, limit=None, offset=None):
         """Get games filtered by platform, source, and search text (optimized)"""
+        if platform_id == portmaster.PLATFORM_ID:
+            return portmaster.get_games(source_id, search_text, limit, offset)
         try:
             logger.debug(f"Fetching games for platform_id={platform_id}, source_id={source_id}, search_text='{search_text}'")
             
@@ -129,6 +134,8 @@ class Database:
     
     def get_sources(self, platform_id):
         """Get sources for a platform"""
+        if platform_id == portmaster.PLATFORM_ID:
+            return portmaster.get_sources()
         try:
             logger.debug(f"Fetching sources for platform_id={platform_id}")
             query = f'SELECT * FROM sources'

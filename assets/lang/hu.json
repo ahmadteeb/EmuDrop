@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Csatlakozás: {name}…",
   "Can't load from RomM": "Nem lehet betölteni a RomM-ból",
   "Check the username and password in assets/romm.json": "Ellenőrizd a felhasználónevet és a jelszót: assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Ellenőrizd a címet (assets/romm.json), és hogy fut-e a szerver"
+  "Check the address in assets/romm.json and that the server is running": "Ellenőrizd a címet (assets/romm.json), és hogy fut-e a szerver",
+  "Ready to play": "Játékra kész",
+  "Needs your own game files": "Saját játékfájlok kellenek",
+  "Can't load PortMaster": "Nem lehet betölteni a PortMastert",
+  "Check your internet connection and try again.": "Ellenőrizd az internetkapcsolatot, és próbáld újra.",
+  "Installing": "Telepítés"
 }

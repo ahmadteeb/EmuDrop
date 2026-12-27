@@ -38,6 +38,7 @@ from ui.games_view import GamesView
 from ui.keyboard_view import KeyboardView
 from ui.alert_dialog import AlertDialog
 from ui.sources_view import SourcesView
+from data import portmaster
 from data.database import Database
 from data.romm import RommLibrary
 
@@ -1282,14 +1283,15 @@ class GameDownloaderApp:
             elif free_space < (total_space * 0.1):  # Less than 10% space left
                 space_color = Theme.WARNING
                 
-            return (
-                tr("Download this game?"),
-                [
-                    (self.game_to_download.get('name', ''), Theme.TEXT_SECONDARY),
-                    (size_text, game_size_color),
-                    (space_text, space_color)
-                ]
-            )
+            info = [
+                (self.game_to_download.get('name', ''), Theme.TEXT_SECONDARY),
+                (size_text, game_size_color),
+                (space_text, space_color)
+            ]
+            if (self.game_to_download['platform_id'] == portmaster.PLATFORM_ID
+                    and self.game_to_download['source_id'] == portmaster.NEEDS_FILES):
+                info.append((tr("Needs your own game files"), Theme.WARNING))
+            return tr("Download this game?"), info
             
         return "", []
 
