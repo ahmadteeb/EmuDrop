@@ -1,5 +1,7 @@
 # EmuDrop
 
+**[Visit the EmuDrop website](https://ahmadteeb.github.io/EmuDrop/)** to find the right download for your handheld and see how to install it.
+
 A modern, user-friendly game ROM downloader application mainly for Trimui Smart Pro and Trimui Brick developed using Python and SDL2. This application provides a sleek interface for browsing and downloading retro game ROMs with a controller-friendly design.
 
 ## ☕ Support Me
