@@ -2,9 +2,9 @@
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -22,6 +22,7 @@ except ImportError:
 import app_ota
 import check_connection
 import db_ota
+import main_updater
 from scripts import knulli_buttons
 from scripts.joystick_mapper import JoystickMapper
 
@@ -65,6 +66,29 @@ class KnulliScriptsTest(unittest.TestCase):
         self.assertEqual(json.loads(Path('assets/settings.json').read_text()),
                          {'os': 'knulli', 'keyMapping': {'CONTROLLER_BUTTON_A': 7, 'CONTROLLER_BUTTON_LEFT': 8}})
 
+    def test_only_newer_versions_are_installed(self):
+        for local, tags, expected in [
+            ('v2.1.6-noggy6', ['v2.1.6'], False), ('v2.1.6-noggy6', ['v2.1.6-noggy6'], False), ('v2.1.6-noggy6', [], False),
+            ('v2.1.6-noggy6', ['9-db'], False), ('v2.1.6-noggy9', ['v2.1.6-noggy9', 'v2.1.6-noggy10', 'v2.1.6'], True),
+            ('v2.1.6-noggy6', ['2.1.10'], True), ('v0.0.0', ['v2.1.6'], True),
+        ]:
+            with self.subTest(local=local, tags=tags):
+                Path('version.txt').write_text(f'{local}\nv2.0.0\n')
+                response = mock.Mock(json=lambda: [{'name': tag} for tag in tags])
+                with mock.patch.object(app_ota.requests, 'get', return_value=response), \
+                        mock.patch.object(app_ota, 'download_latest_release', return_value=False) as download:
+                    app_ota.run(mock.Mock())
+                self.assertEqual(download.called, expected)
+
+    def test_leftovers_are_removed_and_nothing_else(self):
+        Path('downloads/Game').mkdir(parents=True)
+        for name in ('downloads/Game/half.zip', 'latest_release.zip', 'catalog.db', 'assets/catalog.db', 'EmuDrop'):
+            Path(name).write_text('x')
+        for _ in range(2):
+            main_updater.remove_leftovers()
+        self.assertEqual(sorted(p.name for p in Path('.').iterdir()), ['EmuDrop', 'assets'])
+        self.assertTrue(Path('assets/catalog.db').exists())
+
     def test_buttons_come_from_knulli_once(self):
         inputs = [('a', 'button', 0, 1), ('b', 'button', 1, 1), ('x', 'button', 2, 1), ('y', 'button', 3, 1),
                   ('pageup', 'button', 4, 1), ('pagedown', 'button', 5, 1), ('l2', 'button', 6, 1),
@@ -90,9 +114,30 @@ class KnulliScriptsTest(unittest.TestCase):
             self.assertFalse(knulli_buttons.apply('assets/settings.json'))
         self.assertIsNone(knulli_buttons.connected_controller())
 
-    def test_ping_that_hangs_means_offline(self):
-        with mock.patch.object(check_connection.subprocess, 'run', side_effect=subprocess.TimeoutExpired('ping', 5)):
+    def test_online_when_any_server_answers(self):
+        def connect(server, timeout):
+            asked.append(server)
+            if server[0] in answering and len(asked) > misses:
+                return mock.Mock()
+            raise OSError('unreachable')
+
+        for answering, misses, expected in [
+            (['github.com'], 0, True), (['1.1.1.1'], 0, True), (['8.8.8.8'], 0, True),
+            (['github.com', '1.1.1.1'], 4, True),  # only the second try gets through
+            ([], 0, False),
+        ]:
+            asked = []
+            with self.subTest(answering=answering, misses=misses), \
+                    mock.patch.object(check_connection.socket, 'create_connection', side_effect=connect), \
+                    mock.patch.object(check_connection.time, 'sleep'):
+                self.assertEqual(check_connection.check_internet_connection(), expected)
+
+    def test_servers_that_never_answer_do_not_block_the_start(self):
+        with mock.patch.object(check_connection, 'TIMEOUT', 0.1), mock.patch.object(check_connection, 'ROUNDS', 2), \
+                mock.patch.object(check_connection, 'try_server', side_effect=lambda *a: time.sleep(20)):
+            started = time.monotonic()
             self.assertFalse(check_connection.check_internet_connection())
+        self.assertLess(time.monotonic() - started, 4)
 
     def test_mapping_a_hat_dpad(self):
         E = pygame.event.Event
