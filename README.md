@@ -3,10 +3,10 @@
 A modern, user-friendly game ROM downloader application mainly for Trimui Smart Pro and Trimui Brick developed using Python and SDL2. This application provides a sleek interface for browsing and downloading retro game ROMs with a controller-friendly design.
 
 ## ☕ Support Me
-If you like this project, consider supporting me on Buy Me a Coffee:
+If you like this project, consider supporting me:
 
 <p align="center">
-  <a href="https://www.buymeacoffee.com/ahmadteeb"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="50"></a>
+  <a href="https://www.buymeacoffee.com/ahmadteeb"><img src="https://img.buymeacoffee.com/button-api/?text=Support%20Me&emoji=&slug=ahmadteeb&button_colour=7C3AED&font_colour=ffffff&font_family=Inter&outline_colour=ffffff&coffee_colour=FFDD00" alt="Support Me"></a>
 </p>
 
 ## 🎮 Devices Support

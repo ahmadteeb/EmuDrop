@@ -130,10 +130,10 @@ details:first-child summary { padding-top: .5rem; }
 summary:hover { color: var(--light); }
 details p { margin: 0 0 1.25rem; max-width: 62ch; color: var(--soft); }
 
-.support { position: fixed; right: max(1.25rem, env(safe-area-inset-right)); bottom: max(1.25rem, env(safe-area-inset-bottom)); z-index: 1; display: flex; align-items: center; gap: .6rem;
-  min-height: 3.25rem; padding: 0 1.25rem 0 1rem; border-radius: 99rem; background: #ffdd00; color: var(--bg); font-weight: 600; text-decoration: none;
-  box-shadow: 0 6px 20px #0008; transition: translate .15s, background .15s; }
-.support:hover { background: #ffe95c; translate: 0 -3px; }
+.support { position: fixed; right: max(1.25rem, env(safe-area-inset-right)); bottom: max(1.25rem, env(safe-area-inset-bottom)); z-index: 1;
+  border-radius: 12px; background: var(--violet); color: #fff; font-weight: 600; box-shadow: 0 6px 20px #0008; overflow: hidden; transition: translate .15s; }
+.support img { display: block; height: 50px; }
+.support:hover { translate: 0 -3px; }
 
 footer { margin-top: clamp(4.5rem, 10vw, 8rem); padding-block: 2.25rem 5.5rem; border-top: 1px solid var(--line); color: var(--soft); } /* room for the floating button */
 footer p:first-child { margin-top: 0; }
@@ -169,8 +169,8 @@ footer p:first-child { margin-top: 0; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stats div:first-child { grid-column: 1 / -1; }
   .stats div:first-child dd { font-size: 3.2rem; }
-  .support { width: 3.25rem; padding: 0; justify-content: center; }
-  .support > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .support { padding-right: 7px; }
+  .support img { width: 38px; object-fit: cover; object-position: left; } /* only the cup */
 }
 @media (max-width: 22rem) { nav a:not(.button) { display: none !important; } } /* GitHub is linked in the footer too */
 @media (prefers-reduced-motion: no-preference) {
@@ -183,7 +183,7 @@ footer p:first-child { margin-top: 0; }
   @supports (animation-timeline: scroll()) { header { animation: edge linear both; animation-timeline: scroll(); animation-range: 0 4rem; } }
   .device { animation: hover 7s 1s ease-in-out infinite; }
   .device:hover { animation-play-state: paused; }
-  .support svg { animation: tip 6s 3s ease-in-out infinite; }
+  .support { animation: tip 6s 3s ease-in-out infinite; }
 
   .consoles li { transition: translate .2s, background .2s; }
   .consoles li:hover { translate: 0 -4px; background: var(--raised); }
@@ -203,5 +203,5 @@ footer p:first-child { margin-top: 0; }
 @keyframes edge { to { border-color: var(--line); } }
 @keyframes glow { 50% { opacity: .85; } }
 @keyframes hover { 50% { transform: translateY(-8px); } }
-@keyframes tip { 0%, 88%, 100% { rotate: 0deg; } 91%, 97% { rotate: -14deg; } 94% { rotate: 12deg; } }
+@keyframes tip { 0%, 88%, 100% { rotate: 0deg; } 91%, 97% { rotate: -4deg; } 94% { rotate: 3deg; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
