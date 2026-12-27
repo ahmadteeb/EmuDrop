@@ -83,12 +83,16 @@ def keep_button_mapping(new_app):
     """Carry the mapped buttons over, so they don't have to be set up again after every update"""
     try:
         mapping = json.loads(Path("assets/settings.json").read_text())["keyMapping"]
+        # Older versions saved a hat D-pad as a direction like [0, 1], which the app can't read
+        directions = {(0, 1): 1, (1, 0): 2, (0, -1): 4, (-1, 0): 8}
+        mapping = {key: directions[tuple(value)] if isinstance(value, list) else value
+                   for key, value in mapping.items()}
         new_settings = new_app / "assets/settings.json"
         settings = json.loads(new_settings.read_text())
         if mapping and not settings["keyMapping"]:
             settings["keyMapping"] = mapping
             new_settings.write_text(json.dumps(settings, indent=4))
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"Error keeping the button mapping: {e!r}")
 
 def update_version_file(version):
