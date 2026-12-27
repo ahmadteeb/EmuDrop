@@ -31,7 +31,7 @@ class KnulliScriptsTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         os.chdir(self.dir)
         Path('assets').mkdir()
-        Path('assets/settings.json').write_text('{"keyMapping": {"CONTROLLER_BUTTON_A": 7}}')
+        Path('assets/settings.json').write_text('{"keyMapping": {"CONTROLLER_BUTTON_A": 7, "CONTROLLER_BUTTON_LEFT": [-1, 0]}}')
 
     def tearDown(self):
         os.chdir(self.old)
@@ -62,7 +62,7 @@ class KnulliScriptsTest(unittest.TestCase):
         self.assertEqual(Path('EmuDrop').read_text(), 'new')
         self.assertEqual(Path('assets/catalog.db').read_text(), 'catalog')
         self.assertEqual(json.loads(Path('assets/settings.json').read_text()),
-                         {'os': 'knulli', 'keyMapping': {'CONTROLLER_BUTTON_A': 7}})
+                         {'os': 'knulli', 'keyMapping': {'CONTROLLER_BUTTON_A': 7, 'CONTROLLER_BUTTON_LEFT': 8}})
 
     def test_ping_that_hangs_means_offline(self):
         with mock.patch.object(check_connection.subprocess, 'run', side_effect=subprocess.TimeoutExpired('ping', 5)):
