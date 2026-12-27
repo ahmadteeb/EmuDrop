@@ -1,5 +1,4 @@
 import requests
-import urllib3
 import hashlib
 import base64
 import os
@@ -10,8 +9,6 @@ from utils.config import Config
 from utils.image_cache import ImageCache
 from utils.logger import logger
 import xml.etree.ElementTree as ET
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 class ScreenScraper:
@@ -24,9 +21,7 @@ class ScreenScraper:
         self.user_ss = Config.SCRAPER_API_USERSSID
         self.pass_ss = Config.SCRAPER_API_SSPASS
         
-        # Setup session with SSL verification disabled
         self.session = requests.Session()
-        self.session.verify = False
     
     def xml_indent(self, elem, level=0):
         i = "\n" + level * "  "
@@ -204,7 +199,7 @@ class ScreenScraper:
             "romtype":"rom"
         }
         
-        response = self.session.get(url, params=params)
+        response = self.session.get(url, params=params, timeout=Config.IMAGE_DOWNLOAD_TIMEOUT)
         if response.ok:
             data = response.json()
             return self._extract_media_url(data)
@@ -223,7 +218,7 @@ class ScreenScraper:
             "romtype":"rom"
         }
 
-        response = self.session.get(url, params=params)
+        response = self.session.get(url, params=params, timeout=Config.IMAGE_DOWNLOAD_TIMEOUT)
         if response.ok:
             data = response.json()
             return self._extract_media_url(data)
@@ -251,11 +246,10 @@ class ScreenScraper:
                 media_url = self._scrape_using_file_hash(file_path, system)
             
             if not media_url:
-                raise
+                raise LookupError("No cover found")
             
-            image_response = self.session.get(media_url)
-            if not image_response.ok:
-                raise
+            image_response = self.session.get(media_url, timeout=Config.IMAGE_DOWNLOAD_TIMEOUT)
+            image_response.raise_for_status()
             
             with open(target_image, 'wb') as f:
                 f.write(image_response.content)    
@@ -263,46 +257,35 @@ class ScreenScraper:
             return "Successfully scraped from scrapper"
         
         except Exception as e:
-            logger.warning(f"Somthing went wrong while scraping from scrapper: {e}")
-            image_path = ImageCache.download_image(image_url) if image_url else Config.DEFAULT_IMAGE_PATH
+            # Not the message: it can hold the address, with the login in it
+            logger.warning(f"Something went wrong while scraping from scrapper: {type(e).__name__}")
+            image_path = (ImageCache.download_image(image_url) if image_url else None) or Config.DEFAULT_IMAGE_PATH
             shutil.copy(image_path, target_image)
             return "Successfully scraped from cache"
         
         finally:
             if Config.SYSTEMS_OS in ("knulli", "rocknix"):
-                xml_path = os.path.join(os.environ['ROMS_DIR'], Config.SYSTEMS_MAPPING[system], 'gamelist.xml')
-                new_game_data = {
-                    "path": f"./{file_name}",
-                    "name": file_name,
-                    "image": f"./images/{os.path.basename(target_image)}"
-                }
-                
-                # If XML file doesn't exist, create the base structure
-                if not os.path.exists(xml_path):
-                    root = ET.Element('gameList')
-                    tree = ET.ElementTree(root)
-                    tree.write(xml_path)
-                
-                # Parse existing XML
-                tree = ET.parse(xml_path)
-                root = tree.getroot()
-                
-                # Check if game with same path already exists
-                exists = any(game.find("path") is not None and game.find("path").text == new_game_data["path"]
-                            for game in root.findall("game"))
-                
-                if not exists:
-                    # append new <game> element
-                    new_game = ET.Element('game')
-                    for tag, value in new_game_data.items():
-                        sub = ET.SubElement(new_game, tag)
-                        sub.text = value
-                    
-                    root.append(new_game)
-                    self.xml_indent(root)
-                    tree.write(xml_path, encoding='utf-8', xml_declaration=True)
-                    
-                    logger.info("XML Game entry appended.")
-                else:
-                    logger.info("XML Game entry already exists. No changes made.")
-                        
+                try:
+                    self._add_to_gamelist(system, file_name, os.path.basename(target_image))
+                except (OSError, ET.ParseError) as e:
+                    # The game itself is installed, so this is no reason to report a failure
+                    logger.error(f"Could not add {file_name} to the game list: {e}")
+    
+    def _add_to_gamelist(self, system, file_name, image_name):
+        """Add a game to the gamelist.xml of its system, leaving the other entries as they are"""
+        xml_path = os.path.join(os.environ['ROMS_DIR'], Config.SYSTEMS_MAPPING[system], 'gamelist.xml')
+        path = f"./{file_name}"
+        root = ET.parse(xml_path).getroot() if os.path.exists(xml_path) else ET.Element('gameList')
+        if any(game.findtext("path") == path for game in root.findall("game")):
+            logger.info("XML Game entry already exists. No changes made.")
+            return
+        
+        new_game = ET.SubElement(root, 'game')
+        for tag, value in (("path", path), ("name", os.path.splitext(file_name)[0]), ("image", f"./images/{image_name}")):
+            ET.SubElement(new_game, tag).text = value
+        self.xml_indent(root)
+        
+        # Swap the finished file in, so losing power halfway can't destroy the list
+        ET.ElementTree(root).write(f"{xml_path}.tmp", encoding='utf-8', xml_declaration=True)
+        os.replace(f"{xml_path}.tmp", xml_path)
+        logger.info("XML Game entry appended.")

@@ -15,10 +15,12 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import fields
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,6 +49,8 @@ from utils.alert_manager import AlertManager
 from utils.config import Config
 from utils.download_manager import DownloadManager, GameProp
 from utils.games_extractor_converter import GamesExtractorConverter
+from utils.screenscrapper import ScreenScraper
+from utils.texture_manager import TextureManager
 
 SCREENS = [(1280, 720), (1024, 768), (720, 720), (640, 480)]
 SCREENSHOT_DIR = os.environ.get('SCREENSHOT_DIR')
@@ -245,6 +249,397 @@ class AppTest(unittest.TestCase):
             self.assertEqual(self.app._controller_key(4), sdl2.SDLK_PAGEDOWN)
             self.assertIsNone(self.app._controller_key(99))
 
+    def play(self, *events, step=0.01):
+        """Send (kind, value) input events, one per step of a pretend clock. Returns the keys they acted as."""
+        keys, clock = [], [1000.0]
+        app = self.app
+        app.held_keys, app.held_hat_key, app.last_input = {}, None, {}
+        app.controller_heard = False
+        event = sdl2.SDL_Event()
+        while sdl2.SDL_PollEvent(ctypes.byref(event)):
+            pass
+        with mock.patch.object(app, '_handle_input_event', side_effect=lambda key: keys.append(key) or True), \
+                mock.patch('app.time', mock.Mock(time=lambda: clock[0], monotonic=lambda: clock[0])):
+            for kind, value in events:
+                if kind == 'wait':
+                    clock[0] += value
+                    app._process_events()
+                    continue
+                event = sdl2.SDL_Event()
+                if kind == 'hat':
+                    event.type, event.jhat.value = sdl2.SDL_JOYHATMOTION, value
+                elif kind in ('down', 'up'):
+                    event.type = sdl2.SDL_JOYBUTTONDOWN if kind == 'down' else sdl2.SDL_JOYBUTTONUP
+                    event.jbutton.button = value
+                else:
+                    event.type, event.key.keysym.sym = sdl2.SDL_KEYDOWN, value
+                sdl2.SDL_PushEvent(ctypes.byref(event))
+                app._process_events()
+                clock[0] += step
+        return keys
+
+    def test_one_press_moves_one_step(self):
+        right, down, centre = sdl2.SDL_HAT_RIGHT, sdl2.SDL_HAT_DOWN, sdl2.SDL_HAT_CENTERED
+        key = sdl2.SDLK_RIGHT
+        for name, events in {
+            'plain': [('hat', right), ('wait', .1), ('hat', centre)],
+            'rolls over a diagonal': [('hat', right), ('wait', .1), ('hat', right | down), ('wait', .1),
+                                      ('hat', right), ('hat', centre)],
+            'bounces': [('hat', right), ('hat', centre), ('hat', right), ('wait', .1), ('hat', centre)],
+            'also sent as a key': [('hat', right), ('key', key), ('wait', .2), ('key', key), ('hat', centre)],
+            'key comes first': [('key', key), ('hat', right), ('wait', .1), ('hat', centre)],
+            'key comes again on release': [('hat', right), ('wait', .1), ('hat', centre), ('key', key)],
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.play(('wait', 1), *events), [key])
+
+    def test_start_that_also_comes_as_enter(self):
+        with mock.patch.multiple(Config, CONTROLLER_BUTTON_START=60, CONTROLLER_BUTTON_A=61):
+            tap = [('down', 61), ('up', 61), ('wait', 1)]
+            for start in ([('down', 60), ('key', sdl2.SDLK_RETURN), ('wait', .3), ('up', 60)],
+                          [('key', sdl2.SDLK_RETURN), ('down', 60), ('wait', .3), ('up', 60)],
+                          [('down', 60), ('wait', .3), ('up', 60), ('key', sdl2.SDLK_RETURN)]):
+                self.assertEqual(self.play(*tap, *start), [sdl2.SDLK_RETURN, sdl2.SDLK_p])
+
+    # The TrimUI Smart Pro on Knulli: button numbers, and the keyboard copy that comes 2 ms before each press
+    SMART_PRO = {'A': 0, 'B': 1, 'X': 2, 'Y': 3, 'L': 4, 'R': 5, 'SELECT': 8, 'START': 9}
+    SMART_PRO_HAT = {'UP': 1, 'RIGHT': 2, 'DOWN': 4, 'LEFT': 8}
+    SMART_PRO_KEYS = {'A': sdl2.SDLK_a, 'B': sdl2.SDLK_BACKSPACE, 'X': sdl2.SDLK_d, 'Y': sdl2.SDLK_SPACE,
+                      'START': sdl2.SDLK_RETURN, 'SELECT': sdl2.SDLK_s, 'UP': sdl2.SDLK_UP, 'DOWN': sdl2.SDLK_DOWN,
+                      'LEFT': sdl2.SDLK_LEFT, 'RIGHT': sdl2.SDLK_RIGHT}
+
+    def smart_pro(self):
+        """Pretend to be a Smart Pro. Returns a function that presses buttons and says whether the app keeps running."""
+        mapping = {**self.SMART_PRO, **self.SMART_PRO_HAT}
+        patch = mock.patch.multiple(Config, **{f'CONTROLLER_BUTTON_{k}': v for k, v in mapping.items()})
+        patch.start()
+        self.addCleanup(patch.stop)
+        clock = [5000.0]
+        patch = mock.patch('app.time', mock.Mock(time=lambda: clock[0], monotonic=lambda: clock[0]))
+        patch.start()
+        self.addCleanup(patch.stop)
+        app = self.app
+        app.held_keys, app.held_hat_key, app.last_input, app.last_pause_toggle = {}, None, {}, 0.0
+        app.controller_heard = True
+        self.addCleanup(setattr, app, 'controller_heard', False)
+        self.addCleanup(app.held_keys.clear)
+
+        def send(kind, value):
+            event = sdl2.SDL_Event()
+            event.type = kind
+            if kind == sdl2.SDL_KEYDOWN:
+                event.key.keysym.sym = value
+            elif kind == sdl2.SDL_JOYHATMOTION:
+                event.jhat.value = value
+            else:
+                event.jbutton.button = value
+            sdl2.SDL_PushEvent(ctypes.byref(event))
+            running = app._process_events()
+            clock[0] += 0.002
+            return running
+
+        def press(*names, hold=0.1, gap=0.3):
+            running = True
+            for name in names:
+                running &= send(sdl2.SDL_KEYDOWN, self.SMART_PRO_KEYS.get(name, sdl2.SDLK_F1))
+                hat = self.SMART_PRO_HAT.get(name)
+                down, up = ((sdl2.SDL_JOYHATMOTION, hat), (sdl2.SDL_JOYHATMOTION, 0)) if hat else (
+                    (sdl2.SDL_JOYBUTTONDOWN, self.SMART_PRO[name]), (sdl2.SDL_JOYBUTTONUP, self.SMART_PRO[name]))
+                running &= send(*down)
+                clock[0] += hold
+                running &= send(*up)
+                clock[0] += gap
+            app._render()
+            return running
+        while sdl2.SDL_PollEvent(ctypes.byref(sdl2.SDL_Event())):
+            pass
+        return press
+
+    def test_quitting_and_lost_connections_leave_nothing_behind(self):
+        class Slow(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', str(50_000_000))
+                self.end_headers()
+                try:
+                    for _ in range(20 if 'lost' in self.path else 2000):
+                        self.wfile.write(b'x' * 20000)
+                        time.sleep(0.005)
+                except OSError:
+                    pass
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Slow)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+
+        def start(name):
+            manager = self.add_download(name, 'queued')
+            manager.game_prop.game_url = f'http://127.0.0.1:{server.server_port}/{name}.zip'
+            self.assertTrue(manager.start_download())
+            return manager
+
+        def wait_until(condition):
+            end = time.time() + 5
+            while not condition() and time.time() < end:
+                time.sleep(0.01)
+            self.assertTrue(condition())
+
+        running, paused, lost = start('running'), start('paused'), start('lost')
+        wait_until(lambda: running.status['current_size'] and paused.status['current_size'])
+        paused.pause()
+        time.sleep(0.15)
+        size = paused.status['current_size']
+        time.sleep(0.15)
+        self.assertEqual(paused.status['current_size'], size)
+        paused.resume()
+        wait_until(lambda: paused.status['current_size'] > size)
+        paused.pause()
+        # The connection drops: it says so, tidies up, and the others go on
+        wait_until(lambda: lost.status['state'] == 'error')
+        wait_until(lambda: not os.path.exists(lost.download_path))
+        self.assertTrue(lost.status['error_message'])
+        lost.pause()
+        self.assertFalse(lost.status['is_paused'])
+        # Quitting stops running and paused ones quickly
+        started = time.time()
+        for manager in (running, paused, lost):
+            manager.cancel()
+        self.assertLess(time.time() - started, 2)
+        self.assertEqual(os.listdir(Config.DOWNLOAD_DIR), [])
+
+    def test_every_button_hint_is_true_on_a_smart_pro(self):
+        press, app = self.smart_pro(), self.app
+        view, nav = app.view_state, app.nav_state
+        app._render()
+        with self.assertNoLogs('utils.logger', 'ERROR'), mock.patch.object(DownloadManager, 'get_game_size_async'):
+            # Platforms: one step per press, also for the very first one
+            press('RIGHT')
+            self.assertEqual(nav.selected_platform, 1)
+            press('DOWN', 'LEFT', 'UP')
+            self.assertEqual(nav.selected_platform, 0)
+            press('R')
+            self.assertEqual(nav.platform_page, 1)
+            press('L')
+            self.assertEqual(nav.platform_page, 0)
+            press('SELECT')
+            self.assertEqual(view.mode, 'languages')
+            press('B')
+            self.assertEqual(view.mode, 'platforms')
+            press('X')
+            self.assertEqual(view.mode, 'download_status')
+            press('B')
+            self.assertEqual(view.mode, 'platforms')
+            self.assertTrue(press('B'))
+            self.assertEqual((view.showing_confirmation, view.confirmation_type), (True, 'exit'))
+            self.assertTrue(press('B'))
+            self.assertFalse(view.showing_confirmation)
+            press('B', 'LEFT')
+            self.assertFalse(press('A'))  # Exit
+            press('B')
+            # Games
+            nav.selected_platform = [p['id'] for p in app.cached_platforms].index('PS')
+            press('A')
+            self.assertEqual(view.mode, 'games')
+            press('DOWN', 'DOWN')
+            self.assertEqual(nav.selected_game, 2)
+            press('R')
+            self.assertEqual(nav.game_page, 1)
+            press('L')
+            self.assertEqual(nav.game_page, 0)
+            press('Y')
+            self.assertTrue(view.showing_keyboard)
+            press('A')
+            self.assertEqual(app.search_text, '1')
+            press('Y')
+            self.assertEqual(app.search_text, '')
+            press('B')
+            self.assertFalse(view.showing_keyboard)
+            press('SELECT')
+            self.assertEqual(view.mode, 'sources')
+            press('B')
+            self.assertEqual(view.mode, 'games')
+            press('A')
+            self.assertEqual(view.confirmation_type, 'download')
+            press('B')
+            self.assertFalse(view.showing_confirmation)
+            # Downloads
+            manager = self.add_download('First', 'downloading')
+            press('X')
+            self.assertEqual(view.mode, 'download_status')
+            for button in ('START', 'A'):
+                for paused in (True, False):
+                    press(button)
+                    self.assertEqual((manager.status['is_paused'], view.showing_confirmation), (paused, False))
+            press('X')
+            self.assertEqual(view.confirmation_type, 'cancel')
+            press('B')
+            self.assertIn('First', app.downloads)
+            press('X', 'LEFT', 'A')
+            self.assertEqual(app.downloads, {})
+            press('B')
+            self.assertEqual(view.mode, 'games')
+
+    def test_random_buttons_never_break_anything(self):
+        import random
+        self.addCleanup(i18n.use, 'en')
+        self.addCleanup(i18n.choose, '')
+        first = int(os.environ.get('MONKEY_FIRST_SEED', 0))
+        for seed in range(first, first + 3):
+            with self.subTest(seed=seed):
+                self.setUp()
+                self.app.selected_download, self.app.scroll_offset = None, 0
+                rng, press = random.Random(seed), self.smart_pro()
+                self.app._render()
+                names = list(self.SMART_PRO) + list(self.SMART_PRO_HAT) * 2
+                done = []
+                with self.assertNoLogs('utils.logger', 'ERROR'), \
+                        mock.patch.object(DownloadManager, 'start_download'), \
+                        mock.patch.object(DownloadManager, 'get_game_size_async'):
+                    for step in range(400):
+                        if step % 40 == 0:
+                            self.add_download(f'Download {step} ' + 'long ' * rng.randint(0, 40),
+                                              rng.choice(['queued', 'downloading', 'processing', 'error']))
+                        if step % 55 == 54 and self.app.downloads:
+                            rng.choice(list(self.app.downloads.values()))['manager'].status['state'] = 'completed'
+                        self.app._update_downloads()
+                        done.append(rng.choice(names))
+                        try:
+                            press(done[-1], hold=rng.choice((.03, .1, .7)), gap=rng.choice((.07, .3)))
+                        except Exception as e:
+                            raise AssertionError(f'{done[-12:]} in {self.app.view_state}') from e
+                        view = self.app.view_state
+                        self.assertIn(view.mode, ('platforms', 'games', 'sources', 'languages', 'download_status'))
+                        if self.app.downloads and view.mode == 'download_status':
+                            self.assertIn(self.app.selected_download, self.app.downloads, done[-12:])
+
+    def test_quick_taps_and_holding_still_work(self):
+        right, down, centre = sdl2.SDL_HAT_RIGHT, sdl2.SDL_HAT_DOWN, sdl2.SDL_HAT_CENTERED
+        tap = [('hat', right), ('wait', .06), ('hat', centre), ('wait', .06)]
+        self.assertEqual(self.play(*tap * 3), [sdl2.SDLK_RIGHT] * 3)
+        self.assertEqual(self.play(('hat', right), ('hat', down), ('hat', centre)), [sdl2.SDLK_RIGHT, sdl2.SDLK_DOWN])
+        self.assertEqual(self.play(('hat', right), ('wait', .3), ('wait', .2), ('wait', .13), ('hat', centre), ('wait', 1)),
+                         [sdl2.SDLK_RIGHT] * 3)
+        self.assertEqual(self.play(('key', sdl2.SDLK_RIGHT), ('wait', .2), ('key', sdl2.SDLK_RIGHT)), [sdl2.SDLK_RIGHT] * 2)
+        with mock.patch.multiple(Config, CONTROLLER_BUTTON_RIGHT=60):
+            self.assertEqual(self.play(('down', 60), ('wait', .5), ('up', 60), ('wait', 1)), [sdl2.SDLK_RIGHT] * 2)
+
+    def add_download(self, name, state):
+        manager = DownloadManager({f.name: '' for f in fields(GameProp)} | {'name': name})
+        manager.status['state'] = state
+        self.app.downloads[name] = {'manager': manager}
+        return manager
+
+    def test_a_failed_download_is_shown(self):
+        manager = self.add_download('Game', 'processing')
+        self.app._update_downloads()
+        manager.status['state'] = 'error'
+        self.app.needs_redraw = False
+        self.app._update_downloads()
+        self.assertTrue(self.app.needs_redraw)
+        self.assertEqual(self.app.toast[0], 'Failed: Game')
+
+    def test_only_the_download_asked_about_is_stopped(self):
+        first, second = self.add_download('First', 'processing'), self.add_download('Second', 'processing')
+        self.press(sdl2.SDLK_d, sdl2.SDLK_d)
+        first.status['state'] = 'completed'  # while the dialog is open
+        self.app._update_downloads()
+        self.press(sdl2.SDLK_LEFT, sdl2.SDLK_RETURN)
+        self.assertEqual(list(self.app.downloads), ['Second'])
+        self.assertEqual(second.status['state'], 'processing')
+
+    def test_pausing_never_asks(self):
+        manager = self.add_download('First', 'downloading')
+        self.press(sdl2.SDLK_d)
+        for key in (sdl2.SDLK_p, sdl2.SDLK_RETURN):
+            for paused in (True, False):
+                self.app.last_pause_toggle = 0
+                self.press(key)
+                self.assertEqual(manager.status['is_paused'], paused)
+                self.assertEqual(manager.pause_download.is_set(), paused)
+                self.assertFalse(self.app.view_state.showing_confirmation)
+        # One press that arrives as both keys
+        self.app.last_pause_toggle = 0
+        self.press(sdl2.SDLK_p, sdl2.SDLK_RETURN)
+        self.assertTrue(manager.status['is_paused'])
+        # Stopping still asks, and START does nothing behind the question
+        self.press(sdl2.SDLK_d)
+        self.assertTrue(self.app.view_state.showing_confirmation)
+        self.app.last_pause_toggle = 0
+        self.press(sdl2.SDLK_p)
+        self.assertTrue(manager.status['is_paused'])
+
+    def test_pages_of_downloads_and_games(self):
+        for i in range(12):
+            self.add_download(f'{i}', 'processing')
+        self.press(sdl2.SDLK_d, sdl2.SDLK_PAGEUP)
+        self.assertEqual(self.app.selected_download, '5')
+        self.press(sdl2.SDLK_PAGEDOWN)
+        self.assertEqual((self.app.selected_download, self.app.scroll_offset), ('0', 0))
+        self.press(sdl2.SDLK_BACKSPACE)
+        self.app.nav_state.selected_platform = [p['id'] for p in self.app.database.get_platforms()].index('PS')
+        self.press(sdl2.SDLK_RETURN, *[sdl2.SDLK_DOWN] * 8, sdl2.SDLK_RIGHT)
+        self.assertEqual((self.app.nav_state.game_page, self.app.nav_state.selected_game), (1, 8))
+        self.press(sdl2.SDLK_RIGHT)  # the last page has 6 games
+        self.assertEqual((self.app.nav_state.game_page, self.app.nav_state.selected_game), (2, 5))
+
+    def test_covers(self):
+        """The cover on screen loads even after scrolling past others, and a bad one is only tried once"""
+        textures, asked, go = TextureManager(self.app.renderer), [], threading.Event()
+        bad = os.path.join(WORK, 'bad.png')
+        with open(bad, 'w') as f:
+            f.write('not an image')
+
+        def download(url):
+            asked.append(url)
+            go.wait(5)
+            return {'http://a': None, 'http://c': bad}[url]
+
+        def wait_for(url):
+            for _ in range(200):
+                if textures.get_texture(url):
+                    return True
+                time.sleep(0.01)
+
+        with mock.patch('utils.texture_manager.ImageCache.download_image', side_effect=download):
+            for url in ('http://a', 'http://b', 'http://c'):
+                self.assertIsNone(textures.get_texture(url))
+                while not asked:  # the first download has to be busy while the others are asked for
+                    time.sleep(0.01)
+            go.set()
+            for _ in range(200):  # without asking again
+                if 'http://c' in textures.image_paths:
+                    break
+                time.sleep(0.01)
+            self.assertTrue(wait_for('http://c'))
+            self.assertTrue(wait_for('http://a'))
+        self.assertEqual(asked, ['http://a', 'http://c'])
+        textures.cleanup()
+
+    def test_game_list_is_kept_safe(self):
+        folder = os.path.join(os.environ['ROMS_DIR'], Config.SYSTEMS_MAPPING['GBA'])
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, 'gamelist.xml')
+        scraper = ScreenScraper()
+        with open(path, 'w') as f:
+            f.write('<gameList><game id="9"><path>./Old.zip</path><favorite>true</favorite></game></gameList>')
+        for _ in range(2):
+            scraper._add_to_gamelist('GBA', 'New.zip', 'New-image.png')
+        games = ET.parse(path).getroot().findall('game')
+        self.assertEqual([(g.findtext('path'), g.findtext('name')) for g in games], [('./Old.zip', None), ('./New.zip', 'New')])
+        self.assertEqual((games[0].get('id'), games[0].findtext('favorite')), ('9', 'true'))
+        # A list that can't be read is left alone, and the game still counts as installed
+        with open(path, 'w') as f:
+            f.write('<gameList><game>')
+        with mock.patch.dict(os.environ, IMGS_DIR=os.path.join(WORK, '{SYSTEM}', '{IMAGE_NAME}.png')), \
+                mock.patch.object(Config, 'SYSTEMS_OS', 'knulli'), \
+                mock.patch.object(scraper.session, 'get', side_effect=OSError):
+            scraper.scrape_rom(None, 'New.zip', 'GBA')
+        with open(path) as f:
+            self.assertEqual(f.read(), '<gameList><game>')
+
     def test_source_is_chosen_by_id_and_only_on_select(self):
         self.app._render()
         self.app.nav_state.selected_platform = [p['id'] for p in self.app.cached_platforms].index('PS')
@@ -267,6 +662,26 @@ class AppTest(unittest.TestCase):
         self.press(sdl2.SDLK_BACKSPACE)
         self.assertEqual(self.app.view_state.confirmation_type, 'exit')
         self.assertTrue(self.app._handle_input_event(sdl2.SDLK_RETURN), 'A must not exit right away')
+
+
+class ExitTest(unittest.TestCase):
+    def test_closing_does_not_wait_for_background_work(self):
+        code = '''
+import sys, threading, time, types
+sys.modules['dotenv'] = types.SimpleNamespace(load_dotenv=lambda: None)
+sys.path.insert(0, sys.argv[1])
+import app, main
+class App:
+    def run(self):
+        threading.Thread(target=time.sleep, args=(30,)).start()
+main.GameDownloaderApp = App
+sys.argv[0] = 'main.py'
+main.main()
+'''
+        result = subprocess.run([sys.executable, '-c', code.replace('sys.argv[1]', repr(ROOT)).replace(
+            "import app, main", f"sys.argv[0] = {os.path.join(WORK, 'main.py')!r}\nimport app, main")],
+            timeout=15, capture_output=True, text=True, cwd=WORK)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @unittest.skipUnless(shutil.which('7z'), 'needs 7z')
