@@ -21,7 +21,7 @@ def get_local_version():
         return "v0.0.0"
 
 def version_key(version):
-    """'v2.1.6-noggy5' -> ([2, 1, 6], 5), so that versions can be compared"""
+    """'v2.1.6-test5' -> ([2, 1, 6], 5), so that versions can be compared"""
     number, _, own = version.lstrip('v').partition('-')
     return [int(n) for n in re.findall(r'\d+', number)], int((re.findall(r'\d+', own) or [0])[0])
 

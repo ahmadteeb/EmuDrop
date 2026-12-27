@@ -68,9 +68,9 @@ class KnulliScriptsTest(unittest.TestCase):
 
     def test_only_newer_versions_are_installed(self):
         for local, tags, expected in [
-            ('v2.1.6-noggy6', ['v2.1.6'], False), ('v2.1.6-noggy6', ['v2.1.6-noggy6'], False), ('v2.1.6-noggy6', [], False),
-            ('v2.1.6-noggy6', ['9-db'], False), ('v2.1.6-noggy9', ['v2.1.6-noggy9', 'v2.1.6-noggy10', 'v2.1.6'], True),
-            ('v2.1.6-noggy6', ['2.1.10'], True), ('v0.0.0', ['v2.1.6'], True),
+            ('v2.1.6-test6', ['v2.1.6'], False), ('v2.1.6-test6', ['v2.1.6-test6'], False), ('v2.1.6-test6', [], False),
+            ('v2.1.6-test6', ['9-db'], False), ('v2.1.6-test9', ['v2.1.6-test9', 'v2.1.6-test10', 'v2.1.6'], True),
+            ('v2.1.6-test6', ['2.1.10'], True), ('v0.0.0', ['v2.1.6'], True),
         ]:
             with self.subTest(local=local, tags=tags):
                 Path('version.txt').write_text(f'{local}\nv2.0.0\n')
