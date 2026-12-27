@@ -1,4 +1,5 @@
 import json
+import re
 import requests
 import zipfile
 import shutil
@@ -19,19 +20,19 @@ def get_local_version():
     except FileNotFoundError:
         return "v0.0.0"
 
+def version_key(version):
+    """'v2.1.6-test5' -> ([2, 1, 6], 5), so that versions can be compared"""
+    number, _, own = version.lstrip('v').partition('-')
+    return [int(n) for n in re.findall(r'\d+', number)], int((re.findall(r'\d+', own) or [0])[0])
+
 def get_latest_version():
-    """The newest version, or None if it can't be looked up"""
+    """The newest version, "" if there are none yet, or None if it can't be looked up"""
     try:
         response = requests.get(API_URL, timeout=TIMEOUT)
         response.raise_for_status()
-        tags = response.json()
-        for tag in tags:
-            version = tag['name']
-            if not version.endswith('-db'):
-                if not version.startswith('v'):
-                    version = f"v{version}"
-                return version
-        return None
+        versions = [tag['name'] for tag in response.json() if not tag['name'].endswith('-db')]
+        versions = [version if version.startswith('v') else f"v{version}" for version in versions]
+        return max(versions, key=version_key, default="")
     except Exception as e:
         print(f"Error getting latest version: {e}")
         return None
@@ -82,7 +83,8 @@ def install_new_version():
 def keep_button_mapping(new_app):
     """Carry the mapped buttons over, so they don't have to be set up again after every update"""
     try:
-        mapping = json.loads(Path("assets/settings.json").read_text())["keyMapping"]
+        old_settings = json.loads(Path("assets/settings.json").read_text())
+        mapping = old_settings["keyMapping"]
         # Older versions saved a hat D-pad as a direction like [0, 1], which the app can't read
         directions = {(0, 1): 1, (1, 0): 2, (0, -1): 4, (-1, 0): 8}
         mapping = {key: directions[tuple(value)] if isinstance(value, list) else value
@@ -91,6 +93,8 @@ def keep_button_mapping(new_app):
         settings = json.loads(new_settings.read_text())
         if mapping and not settings["keyMapping"]:
             settings["keyMapping"] = mapping
+            if old_settings.get("keyMappingFromKnulli"):
+                settings["keyMappingFromKnulli"] = True
             new_settings.write_text(json.dumps(settings, indent=4))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"Error keeping the button mapping: {e!r}")
@@ -121,8 +125,8 @@ def run(infoScreen):
     
     if latest_version is None:
         infoScreen.show_message("Could not check for updates.", 1)
-    elif local_version == latest_version:
-        infoScreen.show_message(f"You are already on the latest version: {latest_version}", 0.25)
+    elif version_key(latest_version) <= version_key(local_version):  # never go back to an older one
+        infoScreen.show_message(f"You are already on the latest version: {local_version}", 0.25)
     else:
         infoScreen.show_message(f"New update available: {latest_version}", 0.5)
         infoScreen.show_message("Please wait, this may take a few moments...")

@@ -46,6 +46,9 @@ def download_latest_release(version):
         with open(DB_FILE_NAME, 'wb') as f:
             for chunk in response.iter_content(chunk_size=8192):
                 f.write(chunk)
+        with open(DB_FILE_NAME, 'rb') as f:
+            if f.read(15) != b'SQLite format 3':
+                raise ValueError("this is not a catalog")
         return True
     except Exception as e:
         print(f"Error downloading release: {e}")

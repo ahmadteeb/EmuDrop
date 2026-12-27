@@ -27,7 +27,7 @@ class DownloadView(BaseView):
                 self.render_footer([("B", tr("Back"))])
                 self.render_empty(tr("No active downloads"), tr("Pick a game and press A to download it"))
                 return
-            self.render_footer([("A", tr("Cancel")), ("START", tr("Pause / Resume")), ("B", tr("Back"))])
+            self.render_footer([("A", tr("Pause / Resume")), ("X", tr("Stop download")), ("B", tr("Back"))])
 
             left, top, width, height = self.content_rect()
             gap = Config.u(12)
