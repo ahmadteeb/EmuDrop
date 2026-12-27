@@ -1,15 +1,13 @@
-import os
+import json
 import requests
-import urllib3
 import zipfile
 import shutil
 from pathlib import Path
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 # Constants
 REPO = "ahmadteeb/EmuDrop"
 VERSION_FILE = "version.txt"
+TIMEOUT = (5, 20)  # seconds to connect, and between two pieces of data
 API_URL = f"https://api.github.com/repos/{REPO}/tags"
 ZIP_FILE_NAME = "EmuDropKnulli.zip"
 
@@ -22,8 +20,10 @@ def get_local_version():
         return "v0.0.0"
 
 def get_latest_version():
+    """The newest version, or None if it can't be looked up"""
     try:
-        response = requests.get(API_URL, verify=False)
+        response = requests.get(API_URL, timeout=TIMEOUT)
+        response.raise_for_status()
         tags = response.json()
         for tag in tags:
             version = tag['name']
@@ -31,15 +31,15 @@ def get_latest_version():
                 if not version.startswith('v'):
                     version = f"v{version}"
                 return version
-        return "v0.0.0"
+        return None
     except Exception as e:
         print(f"Error getting latest version: {e}")
-        return "v0.0.0"
+        return None
 
 def download_latest_release(version):
     url = f"https://github.com/{REPO}/releases/download/{version}/{ZIP_FILE_NAME}"
     try:
-        response = requests.get(url, verify=False, stream=True)
+        response = requests.get(url, timeout=TIMEOUT, stream=True)
         response.raise_for_status()
         with open("latest_release.zip", 'wb') as f:
             for chunk in response.iter_content(chunk_size=8192):
@@ -64,6 +64,7 @@ def install_new_version():
     finally:
         Path("latest_release.zip").unlink()
     
+    keep_button_mapping(new_app)
     # Keep the downloaded catalog, its version, and the user's RomM login and language
     for kept in (Path("assets/catalog.db"), Path("assets/romm.json"), Path("assets/language.txt")):
         if kept.exists():
@@ -77,6 +78,22 @@ def install_new_version():
             shutil.move(str(item), item.name)
     shutil.rmtree(temp_dir)
     return True
+
+def keep_button_mapping(new_app):
+    """Carry the mapped buttons over, so they don't have to be set up again after every update"""
+    try:
+        mapping = json.loads(Path("assets/settings.json").read_text())["keyMapping"]
+        # Older versions saved a hat D-pad as a direction like [0, 1], which the app can't read
+        directions = {(0, 1): 1, (1, 0): 2, (0, -1): 4, (-1, 0): 8}
+        mapping = {key: directions[tuple(value)] if isinstance(value, list) else value
+                   for key, value in mapping.items()}
+        new_settings = new_app / "assets/settings.json"
+        settings = json.loads(new_settings.read_text())
+        if mapping and not settings["keyMapping"]:
+            settings["keyMapping"] = mapping
+            new_settings.write_text(json.dumps(settings, indent=4))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print(f"Error keeping the button mapping: {e!r}")
 
 def update_version_file(version):
     # Ensure the file exists and has at least 2 lines
@@ -102,7 +119,9 @@ def run(infoScreen):
     print(f"Local version: {local_version}")
     print(f"Latest version: {latest_version}")
     
-    if local_version == latest_version:
+    if latest_version is None:
+        infoScreen.show_message("Could not check for updates.", 1)
+    elif local_version == latest_version:
         infoScreen.show_message(f"You are already on the latest version: {latest_version}", 0.25)
     else:
         infoScreen.show_message(f"New update available: {latest_version}", 0.5)
