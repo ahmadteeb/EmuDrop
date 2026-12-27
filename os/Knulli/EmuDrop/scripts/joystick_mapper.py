@@ -4,6 +4,9 @@ import json
 from scripts.infoscreen import InfoScreen
 
 class JoystickMapper(InfoScreen):
+    # The values SDL gives the directions, as the settings expect
+    HAT_VALUES = {(0, 1): 1, (1, 0): 2, (0, -1): 4, (-1, 0): 8}
+
     def __init__(self, settings_path):
         super().__init__()  # Initialize the parent InfoScreen class
         self.settings_path = settings_path
@@ -69,10 +72,14 @@ class JoystickMapper(InfoScreen):
                         pygame.quit()
                         sys.exit()
                     elif event.type == pygame.JOYHATMOTION:
-                        last_pressed_button = event.button
-                        self.button_mapping[current_key] = event.button
-                        # Show brief confirmation
-                        self.show_message(f"Mapped {current_key} to button {event.button}\nRelease button to continue", duration=0.5)
+                        # A hat D-pad has a direction instead of a button. The app reads it by itself.
+                        if event.value in self.HAT_VALUES:
+                            last_pressed_button = 'hat'
+                            self.button_mapping[current_key] = self.HAT_VALUES[event.value]
+                            self.show_message(f"Mapped {current_key} to the D-pad\nRelease to continue", duration=0.5)
+                        elif last_pressed_button == 'hat' and event.value == (0, 0):
+                            waiting_for_input = False
+                            self.current_button_index += 1
                     elif event.type == pygame.JOYBUTTONDOWN:
                         last_pressed_button = event.button
                         self.button_mapping[current_key] = event.button
