@@ -1,13 +1,11 @@
 import requests
-import urllib3
 import shutil
 from pathlib import Path
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Constants
 REPO = "ahmadteeb/EmuDrop"
 VERSION_FILE = "version.txt"
+TIMEOUT = (5, 20)  # seconds to connect, and between two pieces of data
 API_URL = f"https://api.github.com/repos/{REPO}/tags"
 DB_FILE_NAME = "catalog.db"
 
@@ -23,8 +21,10 @@ def get_local_version():
         return "v0.0.0"
 
 def get_latest_version():
+    """The newest version, or None if it can't be looked up"""
     try:
-        response = requests.get(API_URL, verify=False)
+        response = requests.get(API_URL, timeout=TIMEOUT)
+        response.raise_for_status()
         tags = response.json()
         for tag in tags:
             version = tag['name']
@@ -33,15 +33,15 @@ def get_latest_version():
                 if not version.startswith('v'):
                     version = f"v{version}"
                 return version
-        return "v0.0.0"
+        return None
     except Exception as e:
         print(f"Error getting latest version: {e}")
-        return "v0.0.0"
+        return None
 
 def download_latest_release(version):
     url = f"https://github.com/{REPO}/releases/download/{version}-db/catalog-{version}.db"
     try:
-        response = requests.get(url, verify=False, stream=True)
+        response = requests.get(url, timeout=TIMEOUT, stream=True)
         response.raise_for_status()
         with open(DB_FILE_NAME, 'wb') as f:
             for chunk in response.iter_content(chunk_size=8192):
@@ -87,7 +87,9 @@ def run(infoScreen):
     print(f"Local version: {local_version}")
     print(f"Latest version: {latest_version}")
     
-    if local_version == latest_version:
+    if latest_version is None:
+        infoScreen.show_message("Could not check for updates.", 1)
+    elif local_version == latest_version:
         infoScreen.show_message(f"You are already on the latest version: {latest_version}", 0.25)
     else:
         infoScreen.show_message(f"New update available: {latest_version}", 0.5)
