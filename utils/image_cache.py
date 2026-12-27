@@ -78,15 +78,19 @@ class ImageCache:
                     # Continue to next retry or fallback
                     continue
                 
-                # Save the image
-                with open(cached_path, 'wb') as f:
+                # Save the image under another name first, so a broken download is never used
+                partial_path = f"{cached_path}.part"
+                with open(partial_path, 'wb') as f:
                     for chunk in response.iter_content(chunk_size=8192):
                         f.write(chunk)
                 
-                #convert to png
-                with Image.open(cached_path) as img:
-                    if img.format != 'PNG':
-                        img.convert("RGBA").save(cached_path, format='PNG')
+                # Convert to PNG, no larger than a screen can show
+                with Image.open(partial_path) as img:
+                    img = img.convert("RGBA")
+                    img.thumbnail((720, 720))
+                    img.save(cached_path + '.png', format='PNG')
+                os.remove(partial_path)
+                os.replace(cached_path + '.png', cached_path)
                 
                 # Verify file was saved successfully
                 if not os.path.exists(cached_path) or os.path.getsize(cached_path) == 0:
@@ -102,6 +106,8 @@ class ImageCache:
                 logger.warning(f"Timeout error (Attempt {attempt+1}) for {image_url}: {e}")
             except requests.exceptions.RequestException as e:
                 logger.warning(f"Request error (Attempt {attempt+1}) for {image_url}: {e}")
+                if e.response is not None and 400 <= e.response.status_code < 500:
+                    break  # asking again won't help
             except PermissionError as e:
                 logger.error(f"Permission error saving image: {e}")
                 break

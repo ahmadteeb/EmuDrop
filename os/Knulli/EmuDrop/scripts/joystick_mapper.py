@@ -1,6 +1,7 @@
 import pygame
 import sys
 import json
+from scripts import knulli_buttons
 from scripts.infoscreen import InfoScreen
 
 class JoystickMapper(InfoScreen):
@@ -47,6 +48,7 @@ class JoystickMapper(InfoScreen):
             final_mapping[self.button_names[key]] = value
             
         self.settings["keyMapping"] = final_mapping
+        self.settings[knulli_buttons.DONE] = True  # the user's own choice stays
         try:
             with open(self.settings_path, 'w') as f:
                 json.dump(self.settings, f, indent=4)
