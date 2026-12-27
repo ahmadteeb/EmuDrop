@@ -150,6 +150,24 @@ details p { margin: 0 0 1.25rem; max-width: 62ch; color: var(--soft); }
 .support img { display: block; height: 50px; }
 .support:hover { translate: 0 -3px; }
 
+dialog { width: min(100% - 2.5rem, 25rem); padding: 0; border: 2px solid var(--ring); border-radius: 1.25rem; background: var(--card); color: var(--text); text-align: center; box-shadow: 0 20px 60px #000a; }
+dialog[open] { display: flex; flex-direction: column; align-items: center; padding: 2rem 1.75rem 1.25rem; }
+dialog:focus { outline: none; border-radius: 1.25rem; }
+dialog::backdrop { background: #07071acc; }
+dialog h2 { margin-top: 1rem; font-size: 1.9rem; }
+dialog p { margin-bottom: 1.5rem; color: var(--soft); }
+dialog a { border-radius: 12px; }
+dialog a img { display: block; }
+dialog .star { min-height: 2.75rem; margin-top: .6rem; color: var(--text); font-weight: 500; }
+dialog button { min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 99rem; background: none; color: var(--soft); font: inherit; cursor: pointer; }
+dialog button:hover { color: var(--text); text-decoration: underline; }
+@media (max-height: 30rem) { /* phones held sideways */
+  dialog > img { display: none; }
+  dialog[open] { padding: 1rem 1.5rem .5rem; }
+  dialog h2 { margin-top: 0; font-size: 1.5rem; }
+  dialog p { margin-bottom: 1rem; }
+}
+
 footer { margin-top: clamp(4.5rem, 10vw, 8rem); padding-block: 2.25rem 5.5rem; border-top: 1px solid var(--line); color: var(--soft); } /* room for the floating button */
 footer p:first-child { margin-top: 0; }
 
@@ -204,6 +222,7 @@ footer p:first-child { margin-top: 0; }
 
   .consoles li { transition: translate .2s, background .2s; }
   .consoles li:hover { translate: 0 -4px; background: var(--raised); }
+  dialog[open] { animation: rise .35s ease-out; }
   .thanks:not(:empty) { animation: rise .35s ease-out; }
   .systems article { animation: rise .35s ease-out; }
   details[open] p { animation: rise .25s ease-out; }

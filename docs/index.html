@@ -247,6 +247,15 @@
 
 <a class="support" href="https://www.buymeacoffee.com/ahmadteeb"><img src="https://img.buymeacoffee.com/button-api/?text=Support%20Me&amp;emoji=&amp;slug=ahmadteeb&amp;button_colour=7C3AED&amp;font_colour=ffffff&amp;font_family=Inter&amp;outline_colour=ffffff&amp;coffee_colour=FFDD00" alt="Support Me" width="190" height="50"></a>
 
+<dialog id="ask" aria-labelledby="ask-title" tabindex="-1">
+  <img src="img/icon.png" alt="" width="72" height="72">
+  <h2 id="ask-title">Your download has started</h2>
+  <p>EmuDrop is free. If you’d like to help me keep working on it, you can support me. A star on GitHub helps too.</p>
+  <a href="https://www.buymeacoffee.com/ahmadteeb" target="_blank" rel="noopener"><img src="https://img.buymeacoffee.com/button-api/?text=Support%20Me&amp;emoji=&amp;slug=ahmadteeb&amp;button_colour=7C3AED&amp;font_colour=ffffff&amp;font_family=Inter&amp;outline_colour=ffffff&amp;coffee_colour=FFDD00" alt="Support Me" width="190" height="50"></a>
+  <a class="star" href="https://github.com/ahmadteeb/EmuDrop" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2l-5-4.9 6.9-1z"/></svg>Star on GitHub</a>
+  <form method="dialog"><button>Maybe later</button></form>
+</dialog>
+
 <footer>
   <div class="wrap">
     <p>Made by <a href="https://github.com/ahmadteeb">ahmadteeb</a> with help from <a href="https://github.com/ahmadteeb/EmuDrop/graphs/contributors">contributors</a>. If you enjoy it, you can <a href="https://www.buymeacoffee.com/ahmadteeb">support me</a>.</p>
@@ -285,8 +294,24 @@ function pick() {
 }
 form.addEventListener('change', pick);
 
-const thanks = document.getElementById('thanks');
+// The first download opens a window that asks for support, later ones only show a short message
+const ask = document.getElementById('ask'), thanks = document.getElementById('thanks');
+ask.addEventListener('click', event => { if (event.target === ask || event.target.closest('a')) ask.close(); });
+function firstDownload() {
+  try {
+    if (localStorage.getItem('asked')) return false;
+    localStorage.setItem('asked', 'yes');
+    return true;
+  } catch { return false; } // storage is blocked: don't open the window every time
+}
 for (const system of systems) system.querySelector('.button').addEventListener('click', () => {
+  if (firstDownload()) {
+    setTimeout(() => {
+      ask.showModal();
+      ask.focus(); // not on the first link, which would look already chosen
+    }, 600);
+    return;
+  }
   system.append(thanks);
   // Filled after the move, so screen readers announce it
   setTimeout(() => thanks.replaceChildren(document.getElementById('thanks-text').content.cloneNode(true)), 100);
