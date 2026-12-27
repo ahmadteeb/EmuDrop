@@ -141,11 +141,11 @@ class GameDownloaderApp:
             self.held_keys = {}  # Key held on the controller -> time of its next repeat
             self.held_hat_key = None  # The one of them held on the D-pad
             self.last_input = {}  # Key -> times it was last pressed and released
-            self.controller_heard = False  # Whether the controller has sent anything yet
             self.last_pause_toggle = 0.0  # When a download was last paused or resumed
             self.logged_inputs = 0
             
             # Initialize joystick if available
+            self.controller_heard = False  # Whether to listen only to the controller
             self._initialize_joystick()
 
         except SDLError as e:
@@ -271,6 +271,8 @@ class GameDownloaderApp:
             self.joystick = sdl2.SDL_JoystickOpen(0) if num_joysticks > 0 else None
             if self.joystick:
                 logger.info("Joystick initialized successfully")
+                # Knulli sends the keyboard copy first, so do not wait for the controller there
+                self.controller_heard = Config.SYSTEMS_OS == 'knulli'
         except Exception as e:
             logger.warning(f"Failed to initialize joystick: {str(e)}")
             self.joystick = None
@@ -445,6 +447,11 @@ class GameDownloaderApp:
                     if state == 'error' and self.download_states.get(name) != 'error':
                         self._show_toast(f"{tr('Failed')}: {name}")
                 self.download_states = states
+                state_changed = True
+            
+            # A download can arrive while the empty list is open
+            if self.selected_download is None and self.downloads and self.view_state.mode == 'download_status':
+                self.selected_download = next(iter(self.downloads))
                 state_changed = True
             
             # First pass: identify completed downloads
@@ -999,12 +1006,10 @@ class GameDownloaderApp:
         
         Args:
             game: Dictionary containing game information including name, game_url, and image_url.
-            
-        Raises:
-            RuntimeError: If download initialization fails.
         """
         if not self.game_to_download or not self.game_to_download.get('game_url'):
-            raise RuntimeError("Invalid game data for download")
+            self._show_toast(f"{tr('Failed')}: {(self.game_to_download or {}).get('name', '')}")
+            return
             
         game_name = self.game_to_download['name']
         
