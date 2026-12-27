@@ -136,9 +136,10 @@ class GameDownloaderApp:
             self.alert_manager = AlertManager.get_instance()
             self.alert_manager.set_app(self)
             
-            self.held_joy_buttons = {}  # Button -> time of its next repeat
-            self.held_hat = sdl2.SDL_HAT_CENTERED
-            self.next_hat_repeat: float = 0
+            self.held_keys = {}  # Key held on the controller -> time of its next repeat
+            self.held_hat_key = None  # The one of them held on the D-pad
+            self.last_input = {}  # Key -> times it was last pressed and released
+            self.logged_inputs = 0
             
             # Initialize joystick if available
             self._initialize_joystick()
@@ -349,42 +350,69 @@ class GameDownloaderApp:
             elif event.type == sdl2.SDL_WINDOWEVENT:
                 self._handle_window_event(event)
             elif event.type == sdl2.SDL_KEYDOWN:
-                if not self._handle_input_event(event.key.keysym.sym):
+                key = event.key.keysym.sym
+                self._log_input('key', key)
+                # Some systems also send the controller as a keyboard
+                if key not in self.held_keys and not self._press(key):
                     return False
             elif event.type == sdl2.SDL_JOYBUTTONDOWN:
-                button = event.jbutton.button
-                key = self._controller_key(button)
-                if key is not None and not self._handle_input_event(key):
+                self._log_input('button', event.jbutton.button)
+                key = self._controller_key(event.jbutton.button)
+                if key is not None and not self._hold(key):
                     return False
-                if key in self.REPEATING_KEYS:
-                    self.held_joy_buttons[button] = time.time() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
             elif event.type == sdl2.SDL_JOYBUTTONUP:
-                button = event.jbutton.button
-                self.held_joy_buttons.pop(button, None)
+                self._release(self._controller_key(event.jbutton.button))
             elif event.type == sdl2.SDL_JOYHATMOTION:
-                self.held_hat = event.jhat.value
-                self.next_hat_repeat = time.time() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
-                if self.held_hat in self.HAT_KEYS and not self._handle_input_event(self.HAT_KEYS[self.held_hat]):
+                self._log_input('hat', event.jhat.value)
+                if not self._handle_hat(event.jhat.value):
                     return False
         
-        now = time.time()
-        next_repeat = now + Config.CONTROLLER_REPEAT_RATE / 1000.0
-        for button, due in self.held_joy_buttons.items():
-            if now >= due:
-                if not self._handle_input_event(self._controller_key(button)):
+        now = time.monotonic()
+        for key, due in list(self.held_keys.items()):
+            if key in self.REPEATING_KEYS and now >= due:
+                self.held_keys[key] = now + Config.CONTROLLER_REPEAT_RATE / 1000.0
+                if not self._handle_input_event(key):
                     return False
-                self.held_joy_buttons[button] = next_repeat
                 had_event = True
-        
-        if self.held_hat in self.HAT_KEYS and now >= self.next_hat_repeat:
-            if not self._handle_input_event(self.HAT_KEYS[self.held_hat]):
-                return False
-            self.next_hat_repeat = next_repeat
-            had_event = True
         
         if had_event:
             self.needs_redraw = True
         return True
+    
+    def _log_input(self, kind: str, value: int) -> None:
+        """Log the first inputs, to see what a device sends"""
+        if self.logged_inputs < 60:
+            self.logged_inputs += 1
+            logger.info(f"Input: {kind} {value} at {sdl2.SDL_GetTicks()}")
+    
+    def _press(self, key: int) -> bool:
+        """Act on a key, unless it is an echo of the last press. Returns False to exit."""
+        now = time.monotonic()
+        pressed, released = self.last_input.get(key, (0, 0))
+        if now - pressed < self.PRESS_ECHO or now - released < self.RELEASE_ECHO:
+            return True
+        self.last_input[key] = (now, released)
+        return self._handle_input_event(key)
+    
+    def _hold(self, key: int) -> bool:
+        """Press a key on the controller and keep it held. Returns False to exit."""
+        already_held = key in self.held_keys
+        self.held_keys[key] = time.monotonic() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
+        return already_held or self._press(key)
+    
+    def _release(self, key: Optional[int]) -> None:
+        """Let go of a key on the controller"""
+        if self.held_keys.pop(key, None) is not None:
+            self.last_input[key] = (self.last_input.get(key, (0, 0))[0], time.monotonic())
+    
+    def _handle_hat(self, value: int) -> bool:
+        """Handle a new D-pad position. Returns False to exit."""
+        held = next((hat for hat, key in self.HAT_KEYS.items() if key == self.held_hat_key), 0)
+        if value & held:  # still held, maybe rolling over a diagonal
+            return True
+        self._release(self.held_hat_key)
+        self.held_hat_key = self.HAT_KEYS.get(value)
+        return self.held_hat_key is None or self._hold(self.held_hat_key)
     
     def _handle_window_event(self, event) -> None:
         """Handle window events like resize."""
@@ -495,6 +523,10 @@ class GameDownloaderApp:
         sdl2.SDL_HAT_LEFT: sdl2.SDLK_LEFT,
         sdl2.SDL_HAT_RIGHT: sdl2.SDLK_RIGHT
     }
+    
+    # Seconds after a press or a release in which the same key is a bounce or a duplicate
+    PRESS_ECHO = 0.1
+    RELEASE_ECHO = 0.06
     
     # Holding any other button must not trigger it again
     REPEATING_KEYS = (*HAT_KEYS.values(), sdl2.SDLK_PAGEUP, sdl2.SDLK_PAGEDOWN)

@@ -240,6 +240,60 @@ class AppTest(unittest.TestCase):
             self.assertEqual(self.app._controller_key(4), sdl2.SDLK_PAGEDOWN)
             self.assertIsNone(self.app._controller_key(99))
 
+    def play(self, *events, step=0.01):
+        """Send (kind, value) input events, one per step of a pretend clock. Returns the keys they acted as."""
+        keys, clock = [], [1000.0]
+        app = self.app
+        app.held_keys, app.held_hat_key, app.last_input = {}, None, {}
+        event = sdl2.SDL_Event()
+        while sdl2.SDL_PollEvent(ctypes.byref(event)):
+            pass
+        with mock.patch.object(app, '_handle_input_event', side_effect=lambda key: keys.append(key) or True), \
+                mock.patch('app.time', mock.Mock(time=lambda: clock[0], monotonic=lambda: clock[0])):
+            for kind, value in events:
+                if kind == 'wait':
+                    clock[0] += value
+                    app._process_events()
+                    continue
+                event = sdl2.SDL_Event()
+                if kind == 'hat':
+                    event.type, event.jhat.value = sdl2.SDL_JOYHATMOTION, value
+                elif kind in ('down', 'up'):
+                    event.type = sdl2.SDL_JOYBUTTONDOWN if kind == 'down' else sdl2.SDL_JOYBUTTONUP
+                    event.jbutton.button = value
+                else:
+                    event.type, event.key.keysym.sym = sdl2.SDL_KEYDOWN, value
+                sdl2.SDL_PushEvent(ctypes.byref(event))
+                app._process_events()
+                clock[0] += step
+        return keys
+
+    def test_one_press_moves_one_step(self):
+        right, down, centre = sdl2.SDL_HAT_RIGHT, sdl2.SDL_HAT_DOWN, sdl2.SDL_HAT_CENTERED
+        key = sdl2.SDLK_RIGHT
+        for name, events in {
+            'plain': [('hat', right), ('wait', .1), ('hat', centre)],
+            'rolls over a diagonal': [('hat', right), ('wait', .1), ('hat', right | down), ('wait', .1),
+                                      ('hat', right), ('hat', centre)],
+            'bounces': [('hat', right), ('hat', centre), ('hat', right), ('wait', .1), ('hat', centre)],
+            'also sent as a key': [('hat', right), ('key', key), ('wait', .2), ('key', key), ('hat', centre)],
+            'key comes first': [('key', key), ('hat', right), ('wait', .1), ('hat', centre)],
+            'key comes again on release': [('hat', right), ('wait', .1), ('hat', centre), ('key', key)],
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.play(('wait', 1), *events), [key])
+
+    def test_quick_taps_and_holding_still_work(self):
+        right, down, centre = sdl2.SDL_HAT_RIGHT, sdl2.SDL_HAT_DOWN, sdl2.SDL_HAT_CENTERED
+        tap = [('hat', right), ('wait', .06), ('hat', centre), ('wait', .06)]
+        self.assertEqual(self.play(*tap * 3), [sdl2.SDLK_RIGHT] * 3)
+        self.assertEqual(self.play(('hat', right), ('hat', down), ('hat', centre)), [sdl2.SDLK_RIGHT, sdl2.SDLK_DOWN])
+        self.assertEqual(self.play(('hat', right), ('wait', .3), ('wait', .2), ('wait', .13), ('hat', centre), ('wait', 1)),
+                         [sdl2.SDLK_RIGHT] * 3)
+        self.assertEqual(self.play(('key', sdl2.SDLK_RIGHT), ('wait', .2), ('key', sdl2.SDLK_RIGHT)), [sdl2.SDLK_RIGHT] * 2)
+        with mock.patch.multiple(Config, CONTROLLER_BUTTON_RIGHT=60):
+            self.assertEqual(self.play(('down', 60), ('wait', .5), ('up', 60), ('wait', 1)), [sdl2.SDLK_RIGHT] * 2)
+
     def test_source_is_chosen_by_id_and_only_on_select(self):
         self.app._render()
         self.app.nav_state.selected_platform = [p['id'] for p in self.app.cached_platforms].index('PS')
