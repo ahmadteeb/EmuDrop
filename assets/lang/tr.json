@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Bağlanılıyor: {name}…",
   "Can't load from RomM": "RomM'dan yüklenemiyor",
   "Check the username and password in assets/romm.json": "assets/romm.json içindeki kullanıcı adını ve parolayı denetleyin",
-  "Check the address in assets/romm.json and that the server is running": "assets/romm.json içindeki adresi ve sunucunun çalıştığını denetleyin"
+  "Check the address in assets/romm.json and that the server is running": "assets/romm.json içindeki adresi ve sunucunun çalıştığını denetleyin",
+  "Ready to play": "Oynamaya hazır",
+  "Needs your own game files": "Kendi oyun dosyalarınız gerekir",
+  "Can't load PortMaster": "PortMaster yüklenemiyor",
+  "Check your internet connection and try again.": "İnternet bağlantınızı denetleyip yeniden deneyin.",
+  "Installing": "Kuruluyor"
 }

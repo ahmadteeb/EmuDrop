@@ -52,6 +52,7 @@ if settings['keyMapping'] == {}:
 
 # Set additional environment variables
 os.environ["ROMS_DIR"] = "/userdata/roms/"
+os.environ["PORTMASTER_DIR"] = "/userdata/system/.local/share/PortMaster"
 os.environ["IMGS_DIR"] = "/userdata/roms/{SYSTEM}/images/{IMAGE_NAME}-image.png"
 os.environ["EXECUTABLES_DIR"] = os.path.join(app_dir, "assets", "executables")
 

@@ -80,5 +80,10 @@
   "Connecting to {name}…": "正在连接 {name}…",
   "Can't load from RomM": "无法从 RomM 加载",
   "Check the username and password in assets/romm.json": "请检查 assets/romm.json 中的用户名和密码",
-  "Check the address in assets/romm.json and that the server is running": "请检查 assets/romm.json 中的地址以及服务器是否正在运行"
+  "Check the address in assets/romm.json and that the server is running": "请检查 assets/romm.json 中的地址以及服务器是否正在运行",
+  "Ready to play": "可直接游玩",
+  "Needs your own game files": "需要自备游戏文件",
+  "Can't load PortMaster": "无法加载 PortMaster",
+  "Check your internet connection and try again.": "请检查网络连接后重试。",
+  "Installing": "正在安装"
 }

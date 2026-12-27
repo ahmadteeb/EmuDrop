@@ -80,5 +80,10 @@
   "Connecting to {name}…": "جارٍ الاتصال بـ {name}…",
   "Can't load from RomM": "تعذّر التحميل من RomM",
   "Check the username and password in assets/romm.json": "تحقق من اسم المستخدم وكلمة المرور في assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "تحقق من العنوان في assets/romm.json ومن أن الخادم يعمل"
+  "Check the address in assets/romm.json and that the server is running": "تحقق من العنوان في assets/romm.json ومن أن الخادم يعمل",
+  "Ready to play": "جاهزة للعب",
+  "Needs your own game files": "تحتاج إلى ملفات اللعبة الأصلية",
+  "Can't load PortMaster": "تعذّر تحميل PortMaster",
+  "Check your internet connection and try again.": "تحقق من اتصال الإنترنت وحاول مرة أخرى.",
+  "Installing": "جارٍ التثبيت"
 }

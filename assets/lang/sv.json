@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Ansluter till {name}…",
   "Can't load from RomM": "Kan inte ladda från RomM",
   "Check the username and password in assets/romm.json": "Kontrollera användarnamn och lösenord i assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Kontrollera adressen i assets/romm.json och att servern är igång"
+  "Check the address in assets/romm.json and that the server is running": "Kontrollera adressen i assets/romm.json och att servern är igång",
+  "Ready to play": "Redo att spela",
+  "Needs your own game files": "Kräver egna spelfiler",
+  "Can't load PortMaster": "Kan inte ladda PortMaster",
+  "Check your internet connection and try again.": "Kontrollera internetanslutningen och försök igen.",
+  "Installing": "Installerar"
 }

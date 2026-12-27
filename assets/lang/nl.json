@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Verbinden met {name}…",
   "Can't load from RomM": "Kan niet laden van RomM",
   "Check the username and password in assets/romm.json": "Controleer de gebruikersnaam en het wachtwoord in assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Controleer het adres in assets/romm.json en of de server draait"
+  "Check the address in assets/romm.json and that the server is running": "Controleer het adres in assets/romm.json en of de server draait",
+  "Ready to play": "Klaar om te spelen",
+  "Needs your own game files": "Eigen gamebestanden nodig",
+  "Can't load PortMaster": "Kan PortMaster niet laden",
+  "Check your internet connection and try again.": "Controleer de internetverbinding en probeer het opnieuw.",
+  "Installing": "Installeren"
 }

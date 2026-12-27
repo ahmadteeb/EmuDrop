@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Menghubungkan ke {name}…",
   "Can't load from RomM": "Tidak dapat memuat dari RomM",
   "Check the username and password in assets/romm.json": "Periksa nama pengguna dan kata sandi di assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Periksa alamat di assets/romm.json dan pastikan server berjalan"
+  "Check the address in assets/romm.json and that the server is running": "Periksa alamat di assets/romm.json dan pastikan server berjalan",
+  "Ready to play": "Siap dimainkan",
+  "Needs your own game files": "Perlu file game sendiri",
+  "Can't load PortMaster": "Tidak dapat memuat PortMaster",
+  "Check your internet connection and try again.": "Periksa koneksi internet lalu coba lagi.",
+  "Installing": "Memasang"
 }

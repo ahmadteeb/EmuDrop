@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Підключення до {name}…",
   "Can't load from RomM": "Не вдалося завантажити з RomM",
   "Check the username and password in assets/romm.json": "Перевірте ім'я користувача та пароль в assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Перевірте адресу в assets/romm.json і роботу сервера"
+  "Check the address in assets/romm.json and that the server is running": "Перевірте адресу в assets/romm.json і роботу сервера",
+  "Ready to play": "Готово до гри",
+  "Needs your own game files": "Потрібні власні файли гри",
+  "Can't load PortMaster": "Не вдалося завантажити PortMaster",
+  "Check your internet connection and try again.": "Перевірте підключення до інтернету та спробуйте ще раз.",
+  "Installing": "Установлення"
 }

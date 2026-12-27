@@ -80,5 +80,10 @@
   "Connecting to {name}…": "Đang kết nối tới {name}…",
   "Can't load from RomM": "Không thể tải từ RomM",
   "Check the username and password in assets/romm.json": "Kiểm tra tên người dùng và mật khẩu trong assets/romm.json",
-  "Check the address in assets/romm.json and that the server is running": "Kiểm tra địa chỉ trong assets/romm.json và máy chủ có đang chạy không"
+  "Check the address in assets/romm.json and that the server is running": "Kiểm tra địa chỉ trong assets/romm.json và máy chủ có đang chạy không",
+  "Ready to play": "Chơi được ngay",
+  "Needs your own game files": "Cần tệp trò chơi của bạn",
+  "Can't load PortMaster": "Không thể tải PortMaster",
+  "Check your internet connection and try again.": "Kiểm tra kết nối Internet rồi thử lại.",
+  "Installing": "Đang cài đặt"
 }

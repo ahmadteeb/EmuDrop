@@ -129,6 +129,13 @@ Available: Arabic, Chinese (Simplified and Traditional), Czech, Dutch, English, 
 
 To add or correct a language, edit the files in `assets/lang/`. Each one maps the English text to its translation. After changing Chinese, Japanese or Korean, also run `tools/build_cjk_fonts.py`.
 
+## PortMaster
+If [PortMaster](https://portmaster.games) is installed, its ports appear as a platform next to All Platforms. EmuDrop downloads and installs the port together with the runtime it needs, so you do not have to open PortMaster for each game. The ports use its files to run, so keep it on the device, and open it once after installing it so it can set itself up.
+
+Press SELECT in the list to show only ports that are ready to play. The others need files from a copy of the game you own.
+
+This works on Stock OS, CrossMix, Knulli and ROCKNIX. It is not available on NextUI, which has its own version of PortMaster. Ports that only run on 32-bit systems are not listed.
+
 ## RomM
 To browse your own [RomM](https://github.com/rommapp/romm) server, create `romm.json` in EmuDrop's `assets` folder:
 
@@ -176,6 +183,7 @@ Run the tests with `python -m unittest discover -s tests`.
 
 1. Start the application:
 ```bash
+cp .env.example .env   # first time only: the folders EmuDrop uses on your PC
 python main.py
 ```
 

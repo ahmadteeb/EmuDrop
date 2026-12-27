@@ -5,7 +5,9 @@ import threading
 import time
 from urllib.parse import unquote
 from dataclasses import dataclass, fields
+from data import portmaster
 from utils.config import Config
+from utils.i18n import tr
 from utils.logger import logger
 from utils.screenscrapper import ScreenScraper
 from utils.games_extractor_converter import GamesExtractorConverter
@@ -205,6 +207,11 @@ class DownloadManager:
                 self.status["state"] = "processing"
                 
                 try:
+                    if self.game_prop.platform_id == portmaster.PLATFORM_ID:
+                        self._install_port()
+                        self.status["state"] = "completed"
+                        return
+                    
                     self.gameExtractorConverter = GamesExtractorConverter(self.status, self.game_prop, self.download_path)
                     game_names_to_scrape = self.gameExtractorConverter.move_game()
                     logger.info(f"{self.game_prop.name} has been moved successfully")
@@ -243,6 +250,19 @@ class DownloadManager:
                     shutil.rmtree(self.download_path)
                 except Exception as e:
                     logger.error(f"Error cleaning up download directory: {e}")
+
+    def _install_port(self):
+        def show_progress(percent):
+            self.status["current_operation"] = f'{tr("Installing")} {percent}%'
+
+        self.status["current_operation"] = tr("Installing")
+        scripts = portmaster.install(os.path.join(self.download_path, self.filename), self.game_prop.game_url,
+                                     self.cancel_download, show_progress)
+        for script in scripts:
+            try:
+                ScreenScraper().scrape_rom(self.game_prop.image_url, script, self.game_prop.platform_id)
+            except Exception as e:
+                logger.warning(f"No cover for {script}: {e!r}")  # the port works without it
 
     def cancel(self):
         """Cancel the ongoing download"""
