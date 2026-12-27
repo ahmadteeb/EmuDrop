@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 import json
+from scripts import knulli_buttons
 from scripts.joystick_mapper import JoystickMapper
 
 # Set PYSDL2_DLL_PATH
@@ -32,8 +33,16 @@ with open("updater.log", "wb") as f:
 if result.returncode == 1:
     sys.exit(1)
 
-# Configure Key Mapping if not exists
 settings_path = os.path.join(app_dir, 'assets', 'settings.json')
+
+# Use the buttons Knulli knows for this console
+try:
+    knulli_buttons.apply(settings_path)
+except Exception as e:  # must not keep the app from starting
+    with open("updater.log", "a") as f:
+        f.write(f"Error reading the buttons from Knulli: {e!r}\n")
+
+# Configure Key Mapping if not exists
 with open(settings_path, 'r') as f:
     settings = json.loads(f.read())
 
