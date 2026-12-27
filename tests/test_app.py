@@ -296,6 +296,165 @@ class AppTest(unittest.TestCase):
                           [('down', 60), ('wait', .3), ('up', 60), ('key', sdl2.SDLK_RETURN)]):
                 self.assertEqual(self.play(*tap, *start), [sdl2.SDLK_RETURN, sdl2.SDLK_p])
 
+    # The TrimUI Smart Pro on Knulli: button numbers, and the keyboard copy that comes 2 ms before each press
+    SMART_PRO = {'A': 0, 'B': 1, 'X': 2, 'Y': 3, 'L': 4, 'R': 5, 'SELECT': 8, 'START': 9}
+    SMART_PRO_HAT = {'UP': 1, 'RIGHT': 2, 'DOWN': 4, 'LEFT': 8}
+    SMART_PRO_KEYS = {'A': sdl2.SDLK_a, 'B': sdl2.SDLK_BACKSPACE, 'X': sdl2.SDLK_d, 'Y': sdl2.SDLK_SPACE,
+                      'START': sdl2.SDLK_RETURN, 'SELECT': sdl2.SDLK_s, 'UP': sdl2.SDLK_UP, 'DOWN': sdl2.SDLK_DOWN,
+                      'LEFT': sdl2.SDLK_LEFT, 'RIGHT': sdl2.SDLK_RIGHT}
+
+    def smart_pro(self):
+        """Pretend to be a Smart Pro. Returns a function that presses buttons and says whether the app keeps running."""
+        mapping = {**self.SMART_PRO, **self.SMART_PRO_HAT}
+        patch = mock.patch.multiple(Config, **{f'CONTROLLER_BUTTON_{k}': v for k, v in mapping.items()})
+        patch.start()
+        self.addCleanup(patch.stop)
+        clock = [5000.0]
+        patch = mock.patch('app.time', mock.Mock(time=lambda: clock[0], monotonic=lambda: clock[0]))
+        patch.start()
+        self.addCleanup(patch.stop)
+        app = self.app
+        app.held_keys, app.held_hat_key, app.last_input, app.last_pause_toggle = {}, None, {}, 0.0
+        app.controller_heard = True
+        self.addCleanup(setattr, app, 'controller_heard', False)
+        self.addCleanup(app.held_keys.clear)
+
+        def send(kind, value):
+            event = sdl2.SDL_Event()
+            event.type = kind
+            if kind == sdl2.SDL_KEYDOWN:
+                event.key.keysym.sym = value
+            elif kind == sdl2.SDL_JOYHATMOTION:
+                event.jhat.value = value
+            else:
+                event.jbutton.button = value
+            sdl2.SDL_PushEvent(ctypes.byref(event))
+            running = app._process_events()
+            clock[0] += 0.002
+            return running
+
+        def press(*names, hold=0.1, gap=0.3):
+            running = True
+            for name in names:
+                running &= send(sdl2.SDL_KEYDOWN, self.SMART_PRO_KEYS.get(name, sdl2.SDLK_F1))
+                hat = self.SMART_PRO_HAT.get(name)
+                down, up = ((sdl2.SDL_JOYHATMOTION, hat), (sdl2.SDL_JOYHATMOTION, 0)) if hat else (
+                    (sdl2.SDL_JOYBUTTONDOWN, self.SMART_PRO[name]), (sdl2.SDL_JOYBUTTONUP, self.SMART_PRO[name]))
+                running &= send(*down)
+                clock[0] += hold
+                running &= send(*up)
+                clock[0] += gap
+            app._render()
+            return running
+        while sdl2.SDL_PollEvent(ctypes.byref(sdl2.SDL_Event())):
+            pass
+        return press
+
+    def test_every_button_hint_is_true_on_a_smart_pro(self):
+        press, app = self.smart_pro(), self.app
+        view, nav = app.view_state, app.nav_state
+        app._render()
+        with self.assertNoLogs('utils.logger', 'ERROR'), mock.patch.object(DownloadManager, 'get_game_size_async'):
+            # Platforms: one step per press, also for the very first one
+            press('RIGHT')
+            self.assertEqual(nav.selected_platform, 1)
+            press('DOWN', 'LEFT', 'UP')
+            self.assertEqual(nav.selected_platform, 0)
+            press('R')
+            self.assertEqual(nav.platform_page, 1)
+            press('L')
+            self.assertEqual(nav.platform_page, 0)
+            press('SELECT')
+            self.assertEqual(view.mode, 'languages')
+            press('B')
+            self.assertEqual(view.mode, 'platforms')
+            press('X')
+            self.assertEqual(view.mode, 'download_status')
+            press('B')
+            self.assertEqual(view.mode, 'platforms')
+            self.assertTrue(press('B'))
+            self.assertEqual((view.showing_confirmation, view.confirmation_type), (True, 'exit'))
+            self.assertTrue(press('B'))
+            self.assertFalse(view.showing_confirmation)
+            press('B', 'LEFT')
+            self.assertFalse(press('A'))  # Exit
+            press('B')
+            # Games
+            nav.selected_platform = [p['id'] for p in app.cached_platforms].index('PS')
+            press('A')
+            self.assertEqual(view.mode, 'games')
+            press('DOWN', 'DOWN')
+            self.assertEqual(nav.selected_game, 2)
+            press('R')
+            self.assertEqual(nav.game_page, 1)
+            press('L')
+            self.assertEqual(nav.game_page, 0)
+            press('Y')
+            self.assertTrue(view.showing_keyboard)
+            press('A')
+            self.assertEqual(app.search_text, '1')
+            press('Y')
+            self.assertEqual(app.search_text, '')
+            press('B')
+            self.assertFalse(view.showing_keyboard)
+            press('SELECT')
+            self.assertEqual(view.mode, 'sources')
+            press('B')
+            self.assertEqual(view.mode, 'games')
+            press('A')
+            self.assertEqual(view.confirmation_type, 'download')
+            press('B')
+            self.assertFalse(view.showing_confirmation)
+            # Downloads
+            manager = self.add_download('First', 'downloading')
+            press('X')
+            self.assertEqual(view.mode, 'download_status')
+            for button in ('START', 'A'):
+                for paused in (True, False):
+                    press(button)
+                    self.assertEqual((manager.status['is_paused'], view.showing_confirmation), (paused, False))
+            press('X')
+            self.assertEqual(view.confirmation_type, 'cancel')
+            press('B')
+            self.assertIn('First', app.downloads)
+            press('X', 'LEFT', 'A')
+            self.assertEqual(app.downloads, {})
+            press('B')
+            self.assertEqual(view.mode, 'games')
+
+    def test_random_buttons_never_break_anything(self):
+        import random
+        self.addCleanup(i18n.use, 'en')
+        self.addCleanup(i18n.choose, '')
+        first = int(os.environ.get('MONKEY_FIRST_SEED', 0))
+        for seed in range(first, first + 3):
+            with self.subTest(seed=seed):
+                self.setUp()
+                self.app.selected_download, self.app.scroll_offset = None, 0
+                rng, press = random.Random(seed), self.smart_pro()
+                self.app._render()
+                names = list(self.SMART_PRO) + list(self.SMART_PRO_HAT) * 2
+                done = []
+                with self.assertNoLogs('utils.logger', 'ERROR'), \
+                        mock.patch.object(DownloadManager, 'start_download'), \
+                        mock.patch.object(DownloadManager, 'get_game_size_async'):
+                    for step in range(400):
+                        if step % 40 == 0:
+                            self.add_download(f'Download {step} ' + 'long ' * rng.randint(0, 40),
+                                              rng.choice(['queued', 'downloading', 'processing', 'error']))
+                        if step % 55 == 54 and self.app.downloads:
+                            rng.choice(list(self.app.downloads.values()))['manager'].status['state'] = 'completed'
+                        self.app._update_downloads()
+                        done.append(rng.choice(names))
+                        try:
+                            press(done[-1], hold=rng.choice((.03, .1, .7)), gap=rng.choice((.07, .3)))
+                        except Exception as e:
+                            raise AssertionError(f'{done[-12:]} in {self.app.view_state}') from e
+                        view = self.app.view_state
+                        self.assertIn(view.mode, ('platforms', 'games', 'sources', 'languages', 'download_status'))
+                        if self.app.downloads and view.mode == 'download_status':
+                            self.assertIn(self.app.selected_download, self.app.downloads, done[-12:])
+
     def test_quick_taps_and_holding_still_work(self):
         right, down, centre = sdl2.SDL_HAT_RIGHT, sdl2.SDL_HAT_DOWN, sdl2.SDL_HAT_CENTERED
         tap = [('hat', right), ('wait', .06), ('hat', centre), ('wait', .06)]
