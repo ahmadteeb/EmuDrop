@@ -1,6 +1,7 @@
 from infoscreen import InfoScreen
 import check_connection, app_ota, db_ota
 import sys
+import traceback
 from pathlib import Path
 
 if __name__ == '__main__':
@@ -14,7 +15,11 @@ if __name__ == '__main__':
         infoScreen.quit()
         sys.exit(0 if ready else 1)
         
-    app_ota.run(infoScreen=infoScreen)
-    db_ota.run(infoScreen=infoScreen)
+    for updater in (app_ota, db_ota):
+        try:
+            updater.run(infoScreen=infoScreen)
+        except Exception:  # a failed update must not keep the app from starting
+            traceback.print_exc()
+            infoScreen.show_message("Could not update. Starting anyway.", 1)
     infoScreen.quit()
     sys.exit(0)

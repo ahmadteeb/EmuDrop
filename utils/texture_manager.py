@@ -23,9 +23,11 @@ class TextureManager:
         self.textures: Dict[str, sdl2.SDL_Texture] = {}
         self.texture_last_used = {}  # Track when each texture was last used
         self.max_textures = 20  # Maximum number of textures to keep in memory for low-power devices
-        self.current_loading_texture = None  # Track the currently loading texture
+        self.failed = set()  # Local images that can't be loaded
+        self.image_paths: Dict[str, str] = {}  # URL -> downloaded file, or the default image
+        self.wanted_url = None  # The image on screen that is not downloaded yet
         self.download_thread = None  # Thread for downloading images
-        self.cached_image_path = None  # Path to the most recently downloaded image
+        self.download_lock = threading.Lock()
         self._download_completed = False  # Flag set when a download finishes
 
     def get_texture(self, image_path_or_url: str) -> Optional[sdl2.SDL_Texture]:
@@ -53,50 +55,44 @@ class TextureManager:
         
         # Handle URL images
         if image_path_or_url.startswith(('http://', 'https://')):
-            # If this is the URL we're currently loading and we have a cached path
-            if image_path_or_url == self.current_loading_texture and self.cached_image_path:
-                # Load the texture from the cached path
-                texture = self._load_texture_from_path(self.cached_image_path, image_path_or_url)
-                if texture:
-                    self.current_loading_texture = None
-                    self.cached_image_path = None
-                    return texture
-                return None
-            
-            # If no download is in progress, start one
-            if self.download_thread is None or not self.download_thread.is_alive():
-                self.current_loading_texture = image_path_or_url
-                self.cached_image_path = None
-                self.download_thread = threading.Thread(
-                    target=self._download_image,
-                    args=(image_path_or_url,),
-                    daemon=True
-                )
-                self.download_thread.start()
-            return None
+            with self.download_lock:
+                image_path = self.image_paths.get(image_path_or_url)
+                if image_path is None:
+                    # Only the last one asked for matters: the user may have scrolled past the others
+                    self.wanted_url = image_path_or_url
+                    if self.download_thread is None:
+                        self.download_thread = threading.Thread(target=self._download_images, daemon=True)
+                        self.download_thread.start()
+                    return None
+            return (self._load_texture_from_path(image_path, image_path_or_url)
+                    or self._load_texture_from_path(Config.DEFAULT_IMAGE_PATH, image_path_or_url))
         
-        else:
-            # Load local textures
-            image_path = os.path.join(Config.IMAGES_CONSOLES_DIR, image_path_or_url)
-            return self._load_texture_from_path(image_path, image_path_or_url)
+        # Load local textures
+        if image_path_or_url in self.failed:
+            return None
+        image_path = os.path.join(Config.IMAGES_CONSOLES_DIR, image_path_or_url)
+        texture = self._load_texture_from_path(image_path, image_path_or_url)
+        if not texture:
+            self.failed.add(image_path_or_url)
+        return texture
 
-    def _download_image(self, image_url: str):
-        """Download image in a separate thread"""
-        try:
-            cached_path = ImageCache.download_image(image_url)
-            if cached_path:
-                # Store the cached path - texture will be loaded on next get_texture call
-                self.cached_image_path = cached_path
-                self._download_completed = True
-            else:
-                # If download failed, reset states
-                self.current_loading_texture = None
-                self.cached_image_path = None
-                self._download_completed = True
-        except Exception as e:
-            logger.error(f"Error downloading image from URL {image_url}: {str(e)}")
-            self.current_loading_texture = None
-            self.cached_image_path = None
+    def _download_images(self):
+        """Download wanted images in a separate thread until there are none left"""
+        while True:
+            with self.download_lock:
+                url, self.wanted_url = self.wanted_url, None
+                if url is None or url in self.image_paths:
+                    self.download_thread = None
+                    return
+            try:
+                path = ImageCache.download_image(url)
+            except Exception as e:
+                logger.error(f"Error downloading image from URL {url}: {str(e)}")
+                path = None
+            with self.download_lock:
+                self.image_paths[url] = path or Config.DEFAULT_IMAGE_PATH
+                if self.wanted_url == url:
+                    self.wanted_url = None
             self._download_completed = True
 
     def consume_download_completion(self) -> bool:
@@ -162,8 +158,11 @@ class TextureManager:
         """Clean up all loaded textures"""
         try:
             # Wait for any ongoing download to complete
-            if self.download_thread and self.download_thread.is_alive():
-                self.download_thread.join(timeout=2.0)
+            with self.download_lock:
+                self.wanted_url = None
+                thread = self.download_thread
+            if thread:
+                thread.join(timeout=2.0)
             
             # Destroy all textures
             for texture in list(self.textures.values()):  # Create a copy of values to iterate
@@ -176,8 +175,7 @@ class TextureManager:
             # Clear all tracking collections
             self.textures.clear()
             self.texture_last_used.clear()
-            self.current_loading_texture = None
-            self.cached_image_path = None
+            self.image_paths.clear()
             
             logger.info("TextureManager cleanup completed successfully")
             

@@ -114,6 +114,8 @@ class GameDownloaderApp:
             self.last_selected_game: int = -1
             self.search_text: str = ""
             self.selected_download: Optional[str] = None  # Track selected download in download view
+            self.download_to_cancel: Optional[str] = None  # The one the confirmation dialog asks about
+            self.download_states: Dict[str, str] = {}  # Last seen state of each download
             self.scroll_offset: int = 0  # Track scroll position in download view
             self.needs_redraw: bool = True
             self.last_download_redraw: int = 0
@@ -429,6 +431,15 @@ class GameDownloaderApp:
             active_download_count = DownloadManager.get_active_download_count()
             state_changed = False
             
+            # Show every change, also of the last download, which no longer counts as active when it fails
+            states = {name: info['manager'].status["state"] for name, info in self.downloads.items() if 'manager' in info}
+            if states != self.download_states:
+                for name, state in states.items():
+                    if state == 'error' and self.download_states.get(name) != 'error':
+                        self._show_toast(f"{tr('Failed')}: {name}")
+                self.download_states = states
+                state_changed = True
+            
             # First pass: identify completed downloads
             for game_name, download_info in self.downloads.items():
                 if 'manager' not in download_info:
@@ -464,6 +475,8 @@ class GameDownloaderApp:
             for game_name in completed_downloads:
                 del self.downloads[game_name]
                 self._show_toast(tr("Finished: {name}", name=game_name))
+                if game_name == self.download_to_cancel and self.view_state.confirmation_type == 'cancel':
+                    self._reset_confirmation_state()  # nothing left to stop
                 
                 # Update selected download if the completed one was selected
                 if game_name == self.selected_download:
@@ -763,6 +776,10 @@ class GameDownloaderApp:
                 self.nav_state.source_page = new_page
                 # Set selection to first item of the new page
                 self.nav_state.selected_source = new_page * Config.CARDS_PER_PAGE
+                
+        elif self.view_state.mode == 'download_status':
+            for _ in range(Config.VISIBLE_DOWNLOADS):
+                self._handle_download_navigation(sdl2.SDLK_DOWN if direction > 0 else sdl2.SDLK_UP)
 
     def _handle_navigation(self, key):
         """Handle navigation based on current view mode.
@@ -807,14 +824,14 @@ class GameDownloaderApp:
         Args:
             key: SDL key code for the pressed key
         """
-        if key not in [sdl2.SDLK_UP, sdl2.SDLK_DOWN, sdl2.SDLK_PAGEUP, sdl2.SDLK_PAGEDOWN]:
+        if key not in [sdl2.SDLK_UP, sdl2.SDLK_DOWN]:
             return
             
         downloads = list(self.downloads.keys())
         if not downloads:
             return True
             
-        if self.selected_download is None:
+        if self.selected_download not in self.downloads:
             self.selected_download = downloads[0]
             return True
             
@@ -839,18 +856,6 @@ class GameDownloaderApp:
                     self.scroll_offset = new_idx - (Config.VISIBLE_DOWNLOADS - 1)
                 self.selected_download = downloads[new_idx]
                 
-        elif key == sdl2.SDLK_PAGEUP:
-            # Move up by page size
-            new_idx = max(0, current_idx - Config.VISIBLE_DOWNLOADS)
-            self.selected_download = downloads[new_idx]
-            self.scroll_offset = max(0, new_idx - (Config.VISIBLE_DOWNLOADS - 1))
-            
-        elif key == sdl2.SDLK_PAGEDOWN:
-            # Move down by page size
-            new_idx = min(len(downloads) - 1, current_idx + Config.VISIBLE_DOWNLOADS)
-            self.selected_download = downloads[new_idx]
-            self.scroll_offset = min(max_scroll, new_idx)
-            
         # Ensure scroll offset stays within valid range
         self.scroll_offset = min(max_scroll, max(0, self.scroll_offset))
         
@@ -906,6 +911,11 @@ class GameDownloaderApp:
             self._navigate_games(-1)
         elif key == sdl2.SDLK_DOWN:
             self._navigate_games(1)
+        else:  # left and right turn the page and stay on the same row
+            row = self.nav_state.selected_game
+            self._change_page(1 if key == sdl2.SDLK_RIGHT else -1)
+            self.nav_state.selected_game = max(0, min(row, len(self._get_current_games_list()[1]) - 1))
+            self._reset_game_image_state()
 
     def _handle_ok_button(self):
         """Handle OK button press based on current view mode."""
@@ -1016,28 +1026,27 @@ class GameDownloaderApp:
             self._show_toast(tr("Downloading: {name}", name=game_name))
 
     def _cancel_selected_download(self) -> None:
-        """Cancel the currently selected download"""
-        if not self.selected_download or self.selected_download not in self.downloads:
+        """Cancel the download the confirmation dialog asked about"""
+        name = self.download_to_cancel
+        if name not in self.downloads:
             return
             
         # Get download manager
-        download_info = self.downloads[self.selected_download]
+        download_info = self.downloads[name]
         manager = download_info.get('manager')
         if not manager:
             return
             
-        # Cancel download
+        # Cancel download. This waits for it to stop, so show that something is happening
+        self.loading_screen.render(1.0, tr("Stop download"))
         manager.cancel()
             
         # Remove from active downloads
-        del self.downloads[self.selected_download]
+        del self.downloads[name]
         
         # Update selected download
-        remaining_downloads = list(self.downloads.keys())
-        if remaining_downloads:
-            self.selected_download = remaining_downloads[0]
-        else:
-            self.selected_download = None
+        if self.selected_download not in self.downloads:
+            self.selected_download = next(iter(self.downloads), None)
         self._clamp_download_scroll()
 
     def _clamp_download_scroll(self) -> None:
@@ -1288,7 +1297,7 @@ class GameDownloaderApp:
             ] if count else []
         
         if self.view_state.confirmation_type == 'cancel':
-            return tr("Stop this download?"), [(self.selected_download or "", Theme.TEXT_SECONDARY)]
+            return tr("Stop this download?"), [(self.download_to_cancel or "", Theme.TEXT_SECONDARY)]
             
         if self.view_state.confirmation_type == 'download' and self.game_to_download:
             game_size = self.game_to_download.get('size', 0)
@@ -1493,6 +1502,7 @@ class GameDownloaderApp:
         """
         self.view_state.showing_confirmation = True
         self.view_state.confirmation_type = confirmation_type
+        self.download_to_cancel = self.selected_download if confirmation_type == 'cancel' else None
         # Start on the likely answer, but never on one that loses something
         self.view_state.confirmation_selected = confirmation_type == 'download'
 
