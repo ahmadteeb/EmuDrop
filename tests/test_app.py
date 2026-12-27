@@ -17,7 +17,7 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import fields
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -349,6 +349,61 @@ class AppTest(unittest.TestCase):
         while sdl2.SDL_PollEvent(ctypes.byref(sdl2.SDL_Event())):
             pass
         return press
+
+    def test_quitting_and_lost_connections_leave_nothing_behind(self):
+        class Slow(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', str(50_000_000))
+                self.end_headers()
+                try:
+                    for _ in range(20 if 'lost' in self.path else 2000):
+                        self.wfile.write(b'x' * 20000)
+                        time.sleep(0.005)
+                except OSError:
+                    pass
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Slow)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+
+        def start(name):
+            manager = self.add_download(name, 'queued')
+            manager.game_prop.game_url = f'http://127.0.0.1:{server.server_port}/{name}.zip'
+            self.assertTrue(manager.start_download())
+            return manager
+
+        def wait_until(condition):
+            end = time.time() + 5
+            while not condition() and time.time() < end:
+                time.sleep(0.01)
+            self.assertTrue(condition())
+
+        running, paused, lost = start('running'), start('paused'), start('lost')
+        wait_until(lambda: running.status['current_size'] and paused.status['current_size'])
+        paused.pause()
+        time.sleep(0.15)
+        size = paused.status['current_size']
+        time.sleep(0.15)
+        self.assertEqual(paused.status['current_size'], size)
+        paused.resume()
+        wait_until(lambda: paused.status['current_size'] > size)
+        paused.pause()
+        # The connection drops: it says so, tidies up, and the others go on
+        wait_until(lambda: lost.status['state'] == 'error')
+        wait_until(lambda: not os.path.exists(lost.download_path))
+        self.assertTrue(lost.status['error_message'])
+        lost.pause()
+        self.assertFalse(lost.status['is_paused'])
+        # Quitting stops running and paused ones quickly
+        started = time.time()
+        for manager in (running, paused, lost):
+            manager.cancel()
+        self.assertLess(time.time() - started, 2)
+        self.assertEqual(os.listdir(Config.DOWNLOAD_DIR), [])
 
     def test_every_button_hint_is_true_on_a_smart_pro(self):
         press, app = self.smart_pro(), self.app

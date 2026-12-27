@@ -1,10 +1,22 @@
 from infoscreen import InfoScreen
 import check_connection, app_ota, db_ota
+import shutil
 import sys
 import traceback
 from pathlib import Path
 
+def remove_leftovers():
+    """Free the space of downloads that were cut off, for example by an empty battery"""
+    for name in ("downloads", "temp_extract"):
+        shutil.rmtree(name, ignore_errors=True)
+    for name in ("latest_release.zip", "catalog.db"):  # the catalog in use is in assets
+        try:
+            Path(name).unlink()
+        except OSError:
+            pass
+
 if __name__ == '__main__':
+    remove_leftovers()
     infoScreen = InfoScreen()
     connection = check_connection.run(infoScreen=infoScreen)
     if not connection:
