@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -150,6 +151,21 @@ class KnulliScriptsTest(unittest.TestCase):
             mapper.run()
         keys = json.loads(Path('assets/settings.json').read_text())['keyMapping']
         self.assertEqual([keys[f'CONTROLLER_BUTTON_{d}'] for d in ('A', 'UP', 'DOWN', 'LEFT', 'RIGHT')], [0, 1, 4, 8, 2])
+
+
+class LauncherTest(unittest.TestCase):
+    def test_app_starts_right_after_an_update(self):
+        """Updates are unpacked without the permission to run"""
+        with tempfile.TemporaryDirectory() as folder:
+            app = os.path.join(folder, 'EmuDrop')
+            shutil.copytree(APP, app)
+            os.makedirs(os.path.join(app, 'assets'))
+            with open(os.path.join(app, 'assets', 'settings.json'), 'w') as f:
+                json.dump({'keyMapping': {'CONTROLLER_BUTTON_A': 0}, 'keyMappingFromKnulli': True}, f)
+            with open(os.path.join(app, 'scripts', 'main_updater.py'), 'w') as f:
+                f.write("open('EmuDrop', 'w').write('#!/bin/sh\\ntouch started')")
+            subprocess.run([sys.executable, os.path.join(app, 'EmuDrop.pygame')], check=True)
+            self.assertTrue(os.path.exists(os.path.join(app, 'started')))
 
 
 if __name__ == '__main__':

@@ -13,13 +13,6 @@ os.environ['PYSDL2_DLL_PATH'] = "/usr/lib/"
 app_dir = Path(__file__).resolve().parent
 os.chdir(app_dir)
 
-# Make everything in the directory readable, writable, and executable
-for root, dirs, files in os.walk(app_dir):
-    for d in dirs:
-        os.chmod(os.path.join(root, d), 0o777)
-    for f in files:
-        os.chmod(os.path.join(root, f), 0o777)
-
 # Run the updater script
 result = subprocess.run(
     [sys.executable, "-B", "./scripts/main_updater.py"],
@@ -32,6 +25,13 @@ with open("updater.log", "wb") as f:
 # If updater exits with code 1, exit the script
 if result.returncode == 1:
     sys.exit(1)
+
+# Make everything in the directory readable, writable, and executable. After the updater, as it unpacks files that are not
+for root, dirs, files in os.walk(app_dir):
+    for d in dirs:
+        os.chmod(os.path.join(root, d), 0o777)
+    for f in files:
+        os.chmod(os.path.join(root, f), 0o777)
 
 settings_path = os.path.join(app_dir, 'assets', 'settings.json')
 
