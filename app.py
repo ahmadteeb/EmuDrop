@@ -114,6 +114,8 @@ class GameDownloaderApp:
             self.last_selected_game: int = -1
             self.search_text: str = ""
             self.selected_download: Optional[str] = None  # Track selected download in download view
+            self.download_to_cancel: Optional[str] = None  # The one the confirmation dialog asks about
+            self.download_states: Dict[str, str] = {}  # Last seen state of each download
             self.scroll_offset: int = 0  # Track scroll position in download view
             self.needs_redraw: bool = True
             self.last_download_redraw: int = 0
@@ -136,11 +138,14 @@ class GameDownloaderApp:
             self.alert_manager = AlertManager.get_instance()
             self.alert_manager.set_app(self)
             
-            self.held_joy_buttons = {}  # Button -> time of its next repeat
-            self.held_hat = sdl2.SDL_HAT_CENTERED
-            self.next_hat_repeat: float = 0
+            self.held_keys = {}  # Key held on the controller -> time of its next repeat
+            self.held_hat_key = None  # The one of them held on the D-pad
+            self.last_input = {}  # Key -> times it was last pressed and released
+            self.last_pause_toggle = 0.0  # When a download was last paused or resumed
+            self.logged_inputs = 0
             
             # Initialize joystick if available
+            self.controller_heard = False  # Whether to listen only to the controller
             self._initialize_joystick()
 
         except SDLError as e:
@@ -266,6 +271,8 @@ class GameDownloaderApp:
             self.joystick = sdl2.SDL_JoystickOpen(0) if num_joysticks > 0 else None
             if self.joystick:
                 logger.info("Joystick initialized successfully")
+                # Knulli sends the keyboard copy first, so do not wait for the controller there
+                self.controller_heard = Config.SYSTEMS_OS == 'knulli'
         except Exception as e:
             logger.warning(f"Failed to initialize joystick: {str(e)}")
             self.joystick = None
@@ -349,42 +356,74 @@ class GameDownloaderApp:
             elif event.type == sdl2.SDL_WINDOWEVENT:
                 self._handle_window_event(event)
             elif event.type == sdl2.SDL_KEYDOWN:
-                if not self._handle_input_event(event.key.keysym.sym):
+                key = event.key.keysym.sym
+                self._log_input('key', key)
+                # Some systems also send the controller as a keyboard, not always as the same key:
+                # START can come as Enter too. Once the controller itself was heard, only listen to that.
+                if self.controller_heard:
+                    continue
+                if key not in self.held_keys and not self._press(key):
                     return False
             elif event.type == sdl2.SDL_JOYBUTTONDOWN:
-                button = event.jbutton.button
-                key = self._controller_key(button)
-                if key is not None and not self._handle_input_event(key):
+                self._log_input('button', event.jbutton.button)
+                self.controller_heard = True
+                key = self._controller_key(event.jbutton.button)
+                if key is not None and not self._hold(key):
                     return False
-                if key in self.REPEATING_KEYS:
-                    self.held_joy_buttons[button] = time.time() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
             elif event.type == sdl2.SDL_JOYBUTTONUP:
-                button = event.jbutton.button
-                self.held_joy_buttons.pop(button, None)
+                self._release(self._controller_key(event.jbutton.button))
             elif event.type == sdl2.SDL_JOYHATMOTION:
-                self.held_hat = event.jhat.value
-                self.next_hat_repeat = time.time() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
-                if self.held_hat in self.HAT_KEYS and not self._handle_input_event(self.HAT_KEYS[self.held_hat]):
+                self._log_input('hat', event.jhat.value)
+                self.controller_heard = True
+                if not self._handle_hat(event.jhat.value):
                     return False
         
-        now = time.time()
-        next_repeat = now + Config.CONTROLLER_REPEAT_RATE / 1000.0
-        for button, due in self.held_joy_buttons.items():
-            if now >= due:
-                if not self._handle_input_event(self._controller_key(button)):
+        now = time.monotonic()
+        for key, due in list(self.held_keys.items()):
+            if key in self.REPEATING_KEYS and now >= due:
+                self.held_keys[key] = now + Config.CONTROLLER_REPEAT_RATE / 1000.0
+                if not self._handle_input_event(key):
                     return False
-                self.held_joy_buttons[button] = next_repeat
                 had_event = True
-        
-        if self.held_hat in self.HAT_KEYS and now >= self.next_hat_repeat:
-            if not self._handle_input_event(self.HAT_KEYS[self.held_hat]):
-                return False
-            self.next_hat_repeat = next_repeat
-            had_event = True
         
         if had_event:
             self.needs_redraw = True
         return True
+    
+    def _log_input(self, kind: str, value: int) -> None:
+        """Log the first inputs, to see what a device sends"""
+        if self.logged_inputs < 60:
+            self.logged_inputs += 1
+            logger.info(f"Input: {kind} {value} at {sdl2.SDL_GetTicks()}")
+    
+    def _press(self, key: int) -> bool:
+        """Act on a key, unless it is an echo of the last press. Returns False to exit."""
+        now = time.monotonic()
+        pressed, released = self.last_input.get(key, (0, 0))
+        if now - pressed < self.PRESS_ECHO or now - released < self.RELEASE_ECHO:
+            return True
+        self.last_input[key] = (now, released)
+        return self._handle_input_event(key)
+    
+    def _hold(self, key: int) -> bool:
+        """Press a key on the controller and keep it held. Returns False to exit."""
+        already_held = key in self.held_keys
+        self.held_keys[key] = time.monotonic() + Config.CONTROLLER_REPEAT_DELAY / 1000.0
+        return already_held or self._press(key)
+    
+    def _release(self, key: Optional[int]) -> None:
+        """Let go of a key on the controller"""
+        if self.held_keys.pop(key, None) is not None:
+            self.last_input[key] = (self.last_input.get(key, (0, 0))[0], time.monotonic())
+    
+    def _handle_hat(self, value: int) -> bool:
+        """Handle a new D-pad position. Returns False to exit."""
+        held = next((hat for hat, key in self.HAT_KEYS.items() if key == self.held_hat_key), 0)
+        if value & held:  # still held, maybe rolling over a diagonal
+            return True
+        self._release(self.held_hat_key)
+        self.held_hat_key = self.HAT_KEYS.get(value)
+        return self.held_hat_key is None or self._hold(self.held_hat_key)
     
     def _handle_window_event(self, event) -> None:
         """Handle window events like resize."""
@@ -400,6 +439,20 @@ class GameDownloaderApp:
             completed_downloads = []
             active_download_count = DownloadManager.get_active_download_count()
             state_changed = False
+            
+            # Show every change, also of the last download, which no longer counts as active when it fails
+            states = {name: info['manager'].status["state"] for name, info in self.downloads.items() if 'manager' in info}
+            if states != self.download_states:
+                for name, state in states.items():
+                    if state == 'error' and self.download_states.get(name) != 'error':
+                        self._show_toast(f"{tr('Failed')}: {name}")
+                self.download_states = states
+                state_changed = True
+            
+            # A download can arrive while the empty list is open
+            if self.selected_download is None and self.downloads and self.view_state.mode == 'download_status':
+                self.selected_download = next(iter(self.downloads))
+                state_changed = True
             
             # First pass: identify completed downloads
             for game_name, download_info in self.downloads.items():
@@ -436,6 +489,8 @@ class GameDownloaderApp:
             for game_name in completed_downloads:
                 del self.downloads[game_name]
                 self._show_toast(tr("Finished: {name}", name=game_name))
+                if game_name == self.download_to_cancel and self.view_state.confirmation_type == 'cancel':
+                    self._reset_confirmation_state()  # nothing left to stop
                 
                 # Update selected download if the completed one was selected
                 if game_name == self.selected_download:
@@ -496,6 +551,10 @@ class GameDownloaderApp:
         sdl2.SDL_HAT_RIGHT: sdl2.SDLK_RIGHT
     }
     
+    # Seconds after a press or a release in which the same key is a bounce or a duplicate
+    PRESS_ECHO = 0.1
+    RELEASE_ECHO = 0.06
+    
     # Holding any other button must not trigger it again
     REPEATING_KEYS = (*HAT_KEYS.values(), sdl2.SDLK_PAGEUP, sdl2.SDLK_PAGEDOWN)
 
@@ -534,8 +593,9 @@ class GameDownloaderApp:
                 self.alert_manager.hide_alert()
             return True
         
-        # Handle pause/resume for downloads
-        if key == sdl2.SDLK_p and self.view_state.mode == 'download_status':
+        # Handle pause/resume for downloads. A and START both do it, and never ask anything
+        if (key in (sdl2.SDLK_p, sdl2.SDLK_RETURN) and self.view_state.mode == 'download_status'
+                and not self.view_state.showing_confirmation):
             self._handle_pause_resume()
             return True
         
@@ -649,8 +709,14 @@ class GameDownloaderApp:
             self._change_page(-1)
             return True
             
+        # Handle stopping a download, which has its own button because it loses the download
+        if key == sdl2.SDLK_d and self.view_state.mode == 'download_status':
+            if self.selected_download in self.downloads:
+                self._show_confirmation('cancel')
+            return True
+            
         # Handle view switching
-        if key == sdl2.SDLK_d and self.view_state.mode != 'download_status':
+        if key == sdl2.SDLK_d:
             self._switch_view('download_status')
             return True
             
@@ -677,10 +743,7 @@ class GameDownloaderApp:
             
         # Handle confirmation and selection
         if key == sdl2.SDLK_RETURN:
-            if self.view_state.mode == 'download_status':
-                if self.selected_download and self.selected_download in self.downloads:
-                    self._show_confirmation('cancel')
-            elif self.view_state.mode == 'games':
+            if self.view_state.mode == 'games':
                 self._handle_game_selection()
             else:
                 self._handle_ok_button()
@@ -731,6 +794,10 @@ class GameDownloaderApp:
                 self.nav_state.source_page = new_page
                 # Set selection to first item of the new page
                 self.nav_state.selected_source = new_page * Config.CARDS_PER_PAGE
+                
+        elif self.view_state.mode == 'download_status':
+            for _ in range(Config.VISIBLE_DOWNLOADS):
+                self._handle_download_navigation(sdl2.SDLK_DOWN if direction > 0 else sdl2.SDLK_UP)
 
     def _handle_navigation(self, key):
         """Handle navigation based on current view mode.
@@ -775,14 +842,14 @@ class GameDownloaderApp:
         Args:
             key: SDL key code for the pressed key
         """
-        if key not in [sdl2.SDLK_UP, sdl2.SDLK_DOWN, sdl2.SDLK_PAGEUP, sdl2.SDLK_PAGEDOWN]:
+        if key not in [sdl2.SDLK_UP, sdl2.SDLK_DOWN]:
             return
             
         downloads = list(self.downloads.keys())
         if not downloads:
             return True
             
-        if self.selected_download is None:
+        if self.selected_download not in self.downloads:
             self.selected_download = downloads[0]
             return True
             
@@ -807,18 +874,6 @@ class GameDownloaderApp:
                     self.scroll_offset = new_idx - (Config.VISIBLE_DOWNLOADS - 1)
                 self.selected_download = downloads[new_idx]
                 
-        elif key == sdl2.SDLK_PAGEUP:
-            # Move up by page size
-            new_idx = max(0, current_idx - Config.VISIBLE_DOWNLOADS)
-            self.selected_download = downloads[new_idx]
-            self.scroll_offset = max(0, new_idx - (Config.VISIBLE_DOWNLOADS - 1))
-            
-        elif key == sdl2.SDLK_PAGEDOWN:
-            # Move down by page size
-            new_idx = min(len(downloads) - 1, current_idx + Config.VISIBLE_DOWNLOADS)
-            self.selected_download = downloads[new_idx]
-            self.scroll_offset = min(max_scroll, new_idx)
-            
         # Ensure scroll offset stays within valid range
         self.scroll_offset = min(max_scroll, max(0, self.scroll_offset))
         
@@ -874,6 +929,11 @@ class GameDownloaderApp:
             self._navigate_games(-1)
         elif key == sdl2.SDLK_DOWN:
             self._navigate_games(1)
+        else:  # left and right turn the page and stay on the same row
+            row = self.nav_state.selected_game
+            self._change_page(1 if key == sdl2.SDLK_RIGHT else -1)
+            self.nav_state.selected_game = max(0, min(row, len(self._get_current_games_list()[1]) - 1))
+            self._reset_game_image_state()
 
     def _handle_ok_button(self):
         """Handle OK button press based on current view mode."""
@@ -946,12 +1006,10 @@ class GameDownloaderApp:
         
         Args:
             game: Dictionary containing game information including name, game_url, and image_url.
-            
-        Raises:
-            RuntimeError: If download initialization fails.
         """
         if not self.game_to_download or not self.game_to_download.get('game_url'):
-            raise RuntimeError("Invalid game data for download")
+            self._show_toast(f"{tr('Failed')}: {(self.game_to_download or {}).get('name', '')}")
+            return
             
         game_name = self.game_to_download['name']
         
@@ -984,28 +1042,27 @@ class GameDownloaderApp:
             self._show_toast(tr("Downloading: {name}", name=game_name))
 
     def _cancel_selected_download(self) -> None:
-        """Cancel the currently selected download"""
-        if not self.selected_download or self.selected_download not in self.downloads:
+        """Cancel the download the confirmation dialog asked about"""
+        name = self.download_to_cancel
+        if name not in self.downloads:
             return
             
         # Get download manager
-        download_info = self.downloads[self.selected_download]
+        download_info = self.downloads[name]
         manager = download_info.get('manager')
         if not manager:
             return
             
-        # Cancel download
+        # Cancel download. This waits for it to stop, so show that something is happening
+        self.loading_screen.render(1.0, tr("Stop download"))
         manager.cancel()
             
         # Remove from active downloads
-        del self.downloads[self.selected_download]
+        del self.downloads[name]
         
         # Update selected download
-        remaining_downloads = list(self.downloads.keys())
-        if remaining_downloads:
-            self.selected_download = remaining_downloads[0]
-        else:
-            self.selected_download = None
+        if self.selected_download not in self.downloads:
+            self.selected_download = next(iter(self.downloads), None)
         self._clamp_download_scroll()
 
     def _clamp_download_scroll(self) -> None:
@@ -1256,7 +1313,7 @@ class GameDownloaderApp:
             ] if count else []
         
         if self.view_state.confirmation_type == 'cancel':
-            return tr("Stop this download?"), [(self.selected_download or "", Theme.TEXT_SECONDARY)]
+            return tr("Stop this download?"), [(self.download_to_cancel or "", Theme.TEXT_SECONDARY)]
             
         if self.view_state.confirmation_type == 'download' and self.game_to_download:
             game_size = self.game_to_download.get('size', 0)
@@ -1461,13 +1518,17 @@ class GameDownloaderApp:
         """
         self.view_state.showing_confirmation = True
         self.view_state.confirmation_type = confirmation_type
+        self.download_to_cancel = self.selected_download if confirmation_type == 'cancel' else None
         # Start on the likely answer, but never on one that loses something
         self.view_state.confirmation_selected = confirmation_type == 'download'
 
     def _handle_pause_resume(self):
         """Handle pause/resume functionality for downloads"""
-        if not self.downloads:
+        # A device that sends one press as two different keys must not pause and resume at once
+        now = time.monotonic()
+        if not self.downloads or now - self.last_pause_toggle < self.PRESS_ECHO:
             return
+        self.last_pause_toggle = now
             
         # If a specific download is selected, toggle that one
         if self.selected_download and self.selected_download in self.downloads:

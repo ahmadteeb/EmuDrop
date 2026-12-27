@@ -188,7 +188,7 @@ python main.py
    - Press L/R for page navigation
    - Press SELECT in the games list to choose a source
    - Press SELECT on the platforms screen to choose a language
-   - Press START to pause or resume the selected download
+   - Press A or START to pause or resume the selected download, or X to stop it
 
 3. Downloading Games:
    - Browse platforms or search for specific games
