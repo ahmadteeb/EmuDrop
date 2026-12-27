@@ -7,6 +7,8 @@ exceptions that might occur during execution.
 from typing import NoReturn
 from app import GameDownloaderApp
 from utils.logger import logger
+import logging
+import os
 import sys
 
 def main() -> NoReturn:
@@ -30,7 +32,10 @@ def main() -> NoReturn:
     except Exception as e:
         logger.error(f"Application failed to start: {e}", exc_info=True)
     finally:
-        sys.exit(0)
+        # Everything is saved and downloads are stopped by now. A plain exit would still wait, with a
+        # black screen, for a cover search that can take half a minute.
+        logging.shutdown()
+        os._exit(0)
 
 if __name__ == "__main__":
     main()

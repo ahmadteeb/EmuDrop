@@ -357,6 +357,8 @@ class AppTest(unittest.TestCase):
         with mock.patch('utils.texture_manager.ImageCache.download_image', side_effect=download):
             for url in ('http://a', 'http://b', 'http://c'):
                 self.assertIsNone(textures.get_texture(url))
+                while not asked:  # the first download has to be busy while the others are asked for
+                    time.sleep(0.01)
             go.set()
             for _ in range(200):  # without asking again
                 if 'http://c' in textures.image_paths:
@@ -411,6 +413,26 @@ class AppTest(unittest.TestCase):
         self.press(sdl2.SDLK_BACKSPACE)
         self.assertEqual(self.app.view_state.confirmation_type, 'exit')
         self.assertTrue(self.app._handle_input_event(sdl2.SDLK_RETURN), 'A must not exit right away')
+
+
+class ExitTest(unittest.TestCase):
+    def test_closing_does_not_wait_for_background_work(self):
+        code = '''
+import sys, threading, time, types
+sys.modules['dotenv'] = types.SimpleNamespace(load_dotenv=lambda: None)
+sys.path.insert(0, sys.argv[1])
+import app, main
+class App:
+    def run(self):
+        threading.Thread(target=time.sleep, args=(30,)).start()
+main.GameDownloaderApp = App
+sys.argv[0] = 'main.py'
+main.main()
+'''
+        result = subprocess.run([sys.executable, '-c', code.replace('sys.argv[1]', repr(ROOT)).replace(
+            "import app, main", f"sys.argv[0] = {os.path.join(WORK, 'main.py')!r}\nimport app, main")],
+            timeout=15, capture_output=True, text=True, cwd=WORK)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @unittest.skipUnless(shutil.which('7z'), 'needs 7z')
