@@ -7,13 +7,13 @@
   --text: #f1f5f9; --soft: #b3bed0; --line: #35325a; --light: #b5f0ea;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; color-scheme: dark; }
+html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; -webkit-text-size-adjust: 100%; color-scheme: dark; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.6 Rubik, system-ui, sans-serif; }
 main { overflow-x: clip; }
 [hidden] { display: none !important; }
 .wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.skip { position: absolute; left: 1rem; top: -4rem; z-index: 2; padding: .6rem 1rem; background: var(--light); color: var(--bg); border-radius: .5rem; }
+.skip { position: absolute; left: 1rem; top: -4rem; z-index: 3; padding: .6rem 1rem; background: var(--light); color: var(--bg); border-radius: .5rem; }
 .skip:focus { top: 1rem; }
 a { color: var(--light); text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
@@ -24,6 +24,7 @@ h3 { margin: 0; font-size: 1.35rem; font-weight: 600; line-height: 1.2; }
 p { margin: .75rem 0 0; text-wrap: pretty; }
 code { font: .92em ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
 section { padding-top: clamp(4.5rem, 10vw, 8rem); }
+section[id] { scroll-margin-top: calc(-1 * clamp(2.5rem, 7vw, 5.5rem)); } /* links land near the heading, not on the space above it */
 .lead { max-width: 38rem; color: var(--soft); font-size: 1.15rem; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .6rem 1.5rem;
@@ -32,11 +33,13 @@ section { padding-top: clamp(4.5rem, 10vw, 8rem); }
 kbd { display: inline-block; min-width: 1.75em; padding: 0 .6em; border-radius: 99rem; background: var(--violet); color: #fff;
   font: 600 .82em/1.75 Rubik, system-ui, sans-serif; text-align: center; white-space: nowrap; }
 
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 2rem; padding-block: 1rem; }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid transparent; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .75rem; }
 .brand { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; color: var(--text); font: 700 1.4rem "Chakra Petch", Rubik, sans-serif; text-decoration: none; }
-nav { display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
-nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); text-decoration: none; }
-nav a:hover { text-decoration: underline; }
+nav { display: flex; align-items: center; gap: 1.75rem; }
+nav a:not(.button) { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text); text-decoration: none; }
+nav a:not(.button):hover { text-decoration: underline; }
+nav .button { min-height: 2.75rem; padding: .4rem 1.25rem; }
 
 .hero { position: relative; padding-top: clamp(1.5rem, 4vw, 2.75rem); }
 .intro { position: relative; z-index: 1; display: grid; grid-template-columns: 1.55fr 1fr; gap: 1.5rem 3.5rem; align-items: end; }
@@ -55,7 +58,9 @@ figure { margin: clamp(1.75rem, 4vw, 2.75rem) 0 0; }
 /* Keeps the light behind the device from tinting what is below it */
 .screens, figcaption, .stats { position: relative; }
 .glass, .stick { position: absolute; pointer-events: none; }
-.glass { left: 19.1%; top: 9.1%; width: 61.8%; height: 80.5%; background: #000; opacity: 0; }
+.glass, .device #screen { left: 19.1%; top: 9.1%; width: 61.8%; height: 80.5%; }
+.device #screen { position: absolute; }
+.glass { background: #000; opacity: 0; }
 .stick { left: 10.6%; top: 64.6%; width: 9.4%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 26px 7px #7fe9df, inset 0 0 12px #7fe9df; opacity: .3; }
 .stick.right { left: 88.6%; }
 .screens { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.5rem; }
@@ -95,24 +100,33 @@ article dl div { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
 article dt { color: var(--soft); }
 article dd { margin: 0; }
 article .note { font-size: .95rem; }
-.after { grid-column: 1 / -1; margin: 0; padding: 1rem 1.75rem; background: var(--card); color: var(--soft); }
+.how { margin-top: 3rem; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem 2.5rem; margin: 1.5rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { counter-increment: step; padding-top: 1.1rem; border-top: 2px solid var(--violet); color: var(--soft); }
+.steps li::before { content: counter(step); display: block; margin-bottom: .35rem; color: var(--ring); font: 700 1.9rem/1 "Chakra Petch", Rubik, sans-serif; }
+.steps strong { color: var(--text); font-weight: 600; }
+.steps code { color: var(--text); }
 
 .places { display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.25rem; margin-top: 2.25rem; }
-.places > div { padding: clamp(1.5rem, 3.5vw, 2.5rem); border-radius: 1.25rem; background: var(--card); }
-.places .port { background: var(--selected); }
+.places > div { display: flex; flex-direction: column; min-width: 0; padding: clamp(1.5rem, 3.5vw, 2.5rem); border-radius: 1.25rem; background: var(--card); }
+.places .port { padding-bottom: 0; background: var(--selected); overflow: hidden; }
 .places p { max-width: 58ch; }
 .places h3 { font-size: 1.6rem; }
-.places img { display: block; width: 5rem; height: 5rem; margin-bottom: 1.25rem; }
-.romm { display: flex; flex-direction: column; justify-content: flex-end; }
+/* The top of the list, cut off by the card */
+.places img { flex: 1 0 13rem; width: 100%; height: 0; margin-top: 1.75rem; border: solid #000; border-width: .5rem .5rem 0; border-radius: .8rem .8rem 0 0; object-fit: cover; object-position: top left; }
+.romm p:last-of-type { margin-bottom: 1.5rem; }
+.romm pre { margin: auto 0 0; padding: 1rem 1.1rem; border-radius: .7rem; background: var(--bg); color: var(--soft); font-size: .95rem; line-height: 1.55; overflow-x: auto; }
 .languages { display: grid; grid-template-columns: 1fr 1.9fr; gap: 1.25rem 3.5rem; margin-top: clamp(2.5rem, 6vw, 4rem); }
 .languages p { color: var(--soft); }
 .languages .names { display: flex; flex-wrap: wrap; gap: .35rem 1.4rem; margin: 0; color: var(--text); font-size: 1.2rem; }
 
 .questions { display: grid; grid-template-columns: 1fr 1.9fr; gap: 1.5rem 3.5rem; }
 details { border-bottom: 1px solid var(--line); }
-summary { padding: 1.1rem 0; font-size: 1.12rem; font-weight: 500; cursor: pointer; }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1.1rem 0; font-size: 1.12rem; font-weight: 500; list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: .6rem; height: .6rem; margin: -.3rem .3rem 0 0; border: solid var(--ring); border-width: 0 2.5px 2.5px 0; rotate: 45deg; transition: rotate .2s; }
+details[open] summary::after { margin-top: .3rem; rotate: 225deg; }
 details:first-child summary { padding-top: .5rem; }
-summary::marker { color: var(--ring); }
 summary:hover { color: var(--light); }
 details p { margin: 0 0 1.25rem; max-width: 62ch; color: var(--soft); }
 
@@ -128,15 +142,28 @@ footer p:first-child { margin-top: 0; }
   .intro, .panel, .places, .languages, .questions { grid-template-columns: 1fr; }
   .devices { border-right: 0; border-bottom: 1px solid var(--line); }
   .systems { min-height: 0; }
+  .steps { grid-template-columns: 1fr; }
+  fieldset { display: flex; flex-wrap: wrap; }
   .consoles ul { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 34rem) {
-  nav { gap: 0 .95rem; font-size: .95rem; }
+  .extra { display: none !important; }
+  nav { gap: .9rem; }
+  nav .button { padding-inline: 1rem; }
+  .brand { gap: .5rem; font-size: 1.2rem; }
+  .brand img { width: 36px; height: 36px; }
+  fieldset { display: grid; grid-template-columns: 1fr 1fr; }
+  .devices label, .devices span { height: 100%; }
+  .devices span { line-height: 1.3; text-wrap: balance; }
+  .places img { flex-basis: 9.5rem; }
+  .romm pre { padding: .9rem; font-size: .8rem; }
+  .devices { padding: 1rem; }
+  .devices span { min-height: 2.75rem; padding-inline: .8rem; font-size: 1rem; }
   .device { margin-inline: -.75rem; }
   .device i { display: none; } /* too small to tap, the buttons below do the same */
   .screens button { flex: 1 1 40%; }
   figcaption { min-height: 4.8em; }
-  .systems, .after { padding-inline: 1.25rem; }
+  .systems { padding-inline: 1.25rem; }
   article { grid-template-columns: 1fr; }
   .consoles li { padding: .6rem; }
   .stats { grid-template-columns: 1fr 1fr; }
@@ -145,12 +172,15 @@ footer p:first-child { margin-top: 0; }
   .support { width: 3.25rem; padding: 0; justify-content: center; }
   .support > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+@media (max-width: 22rem) { nav a:not(.button) { display: none !important; } } /* GitHub is linked in the footer too */
 @media (prefers-reduced-motion: no-preference) {
   /* Opening: the text and the device slide in, then the screen and the stick lights switch on */
   .intro > *, .screens, figcaption { animation: rise .6s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
   figure { animation: rise .8s .15s cubic-bezier(.2, .8, .3, 1) backwards; }
   .glass { animation: switch-on .5s .8s ease-out backwards; }
   .stick { animation: glow 4s .9s ease-in-out infinite; }
+  /* A line under the header once the page has moved */
+  @supports (animation-timeline: scroll()) { header { animation: edge linear both; animation-timeline: scroll(); animation-range: 0 4rem; } }
   .device { animation: hover 7s 1s ease-in-out infinite; }
   .device:hover { animation-play-state: paused; }
   .support svg { animation: tip 6s 3s ease-in-out infinite; }
@@ -162,7 +192,7 @@ footer p:first-child { margin-top: 0; }
 
   /* Sections slide in while scrolling. Browsers without this feature show them straight away. */
   @supports (animation-timeline: view()) {
-    section > h2, .lead, .panel, .places > div, .languages, .questions > div, .consoles li {
+    section > h2, .lead, .panel, .steps li, .places > div, .languages, .questions > div, .consoles li {
       animation: rise ease-out backwards; animation-timeline: view(); animation-range: entry 0% entry min(100%, 14rem); }
     .consoles li:nth-child(3n + 2) { animation-range: entry 15% entry 130%; }
     .consoles li:nth-child(3n) { animation-range: entry 30% entry 160%; }
@@ -170,6 +200,7 @@ footer p:first-child { margin-top: 0; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(1.75rem); } }
 @keyframes switch-on { from { opacity: 1; } }
+@keyframes edge { to { border-color: var(--line); } }
 @keyframes glow { 50% { opacity: .85; } }
 @keyframes hover { 50% { transform: translateY(-8px); } }
 @keyframes tip { 0%, 88%, 100% { rotate: 0deg; } 91%, 97% { rotate: -14deg; } 94% { rotate: 12deg; } }

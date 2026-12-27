@@ -21,14 +21,16 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="wrap top">
+<header>
+<div class="wrap top">
   <a class="brand" href="./"><img src="img/icon.png" alt="" width="44" height="44">EmuDrop</a>
   <nav aria-label="Main">
-    <a href="#get">Download</a>
-    <a href="#features">Features</a>
-    <a href="#questions">Questions</a>
+    <a class="extra" href="#features">Features</a>
+    <a class="extra" href="#questions">Questions</a>
     <a href="https://github.com/ahmadteeb/EmuDrop">GitHub</a>
+    <a class="button" href="#get">Download</a>
   </nav>
+</div>
 </header>
 
 <main id="main">
@@ -46,7 +48,8 @@
 
   <figure>
     <div class="device">
-      <img id="screen" src="img/platforms.webp" width="856" height="370" alt="EmuDrop on a TrimUI Smart Pro, showing a grid of platforms with PortMaster selected">
+      <img src="img/device.webp" width="856" height="370" alt="TrimUI Smart Pro">
+      <img id="screen" src="img/platforms.webp" width="1280" height="720" alt="EmuDrop showing a grid of platforms with PortMaster selected">
       <span class="glass"></span><span class="stick"></span><span class="stick right"></span>
       <i data-press="platforms" style="left:90.19%;top:42.16%"></i>
       <i data-press="games" style="left:94.16%;top:32.70%"></i>
@@ -56,7 +59,7 @@
     </div>
     <div class="screens" role="group" aria-label="Choose a screen to look at" hidden>
       <button aria-pressed="true" data-screen="platforms" data-alt="a grid of platforms with PortMaster selected" data-caption="Pick a platform, or open PortMaster’s games."><kbd aria-hidden="true">B</kbd>Platforms</button>
-      <button aria-pressed="false" data-screen="games" data-alt="a list of games with the cover of the selected one" data-caption="Scroll the list and see each game’s cover. Press A to download it."><kbd aria-hidden="true">A</kbd>Games</button>
+      <button aria-pressed="false" data-screen="games" data-alt="PortMaster’s games with a picture of the selected one" data-caption="Scroll the list and see a picture of each game. Press A to download it."><kbd aria-hidden="true">A</kbd>Games</button>
       <button aria-pressed="false" data-screen="search" data-alt="the on-screen keyboard above the search results" data-caption="Press Y in a game list and type with the on-screen keyboard."><kbd aria-hidden="true">Y</kbd>Search</button>
       <button aria-pressed="false" data-screen="downloads" data-alt="several downloads with their progress" data-caption="Download several games at once. Pause any of them and carry on later."><kbd aria-hidden="true">X</kbd>Downloads</button>
       <button aria-pressed="false" data-screen="sources" data-alt="a list of sources to choose from" data-caption="Press SELECT to choose where games come from. On the platforms screen it changes the language."><kbd aria-hidden="true">SELECT</kbd>Sources</button>
@@ -159,24 +162,35 @@
         <p class="note">Keep <code>EmuDrop.sh</code> next to the EmuDrop folder. New versions need to be installed by hand.</p>
       </article>
     </div>
-    <p class="after">Turn on Wi-Fi before you open EmuDrop for the first time, so it can fetch its list of games.</p>
   </div>
+  <h3 class="how">How to install it</h3>
+  <p class="lead">You need a computer for this part only, to copy EmuDrop to your SD card.</p>
+  <ol class="steps">
+    <li><strong>Download</strong> the file for your system and put the SD card in your computer.</li>
+    <li><strong>Extract</strong> it to the folder shown next to it. <code>/mnt/SDCARD</code> is the SD card itself, so for <code>/mnt/SDCARD/Apps/</code> open the card and use its <code>Apps</code> folder.</li>
+    <li><strong>Open EmuDrop</strong> from the menu shown, with Wi-Fi on. The first time, it needs a moment to fetch its list of games.</li>
+  </ol>
 </section>
 
 <section id="features" class="wrap">
   <h2>More than one place to get games</h2>
   <div class="places">
     <div class="port">
-      <img src="img/consoles/portmaster.webp" alt="" width="96" height="96" loading="lazy">
       <h3>PortMaster</h3>
       <p>PC games made to run on handhelds. EmuDrop installs the game and the extra files it needs, so you don’t have to open PortMaster each time.</p>
       <p>You need <a href="https://portmaster.games">PortMaster</a> on your device. Open it once after installing it. Some games also need files from a copy you own. Press <kbd>SELECT</kbd> in the list to hide those.</p>
+      <img src="img/games.webp" alt="EmuDrop showing the list of PortMaster games" width="1280" height="720" loading="lazy">
     </div>
     <div class="romm">
       <h3>Your own RomM server</h3>
       <p>Keep your collection at home on <a href="https://github.com/rommapp/romm">RomM</a>? Connect EmuDrop to it and download from the couch.</p>
       <p>Add your server’s address once, then press <kbd>START</kbd> on the platforms screen to switch to it.</p>
       <p><a href="https://github.com/ahmadteeb/EmuDrop#romm">See the setup steps</a></p>
+      <pre aria-label="Example of the romm.json file"><code>{
+  "url": "http://192.168.1.10:8080",
+  "username": "me",
+  "password": "secret"
+}</code></pre>
     </div>
   </div>
   <div class="languages">
@@ -220,7 +234,7 @@ buttons[0].parentElement.hidden = false;
 for (const button of buttons) button.addEventListener('click', () => {
   for (const other of buttons) other.setAttribute('aria-pressed', other === button);
   screen.src = `img/${button.dataset.screen}.webp`;
-  screen.alt = `EmuDrop on a TrimUI Smart Pro, showing ${button.dataset.alt}`;
+  screen.alt = `EmuDrop showing ${button.dataset.alt}`;
   caption.textContent = button.dataset.caption;
   if (still.matches) return;
   document.querySelector('.glass').animate({ opacity: [.85, 0] }, { duration: 350, easing: 'ease-out' });
